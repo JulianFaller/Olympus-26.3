@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 6834152,
+    "separation": 9,
+    "spacing": 27
+  },
+  "structures": [
+    {
+      "structure": "olympus:hydra_lair",
+      "weight": 1
+    }
+  ]
+}

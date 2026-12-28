@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "F": "minecraft:feather",
+    "H": "olympus:minotaur_horn",
+    "W": "minecraft:honeycomb",
+    "C": "olympus:air_cloud_block"
+  },
+  "pattern": [
+    "FHF",
+    "FWF",
+    "C C"
+  ],
+  "result": {
+    "id": "olympus:icarus_wings"
+  }
+}

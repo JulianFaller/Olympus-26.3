@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 12471833,
+    "separation": 9,
+    "spacing": 27
+  },
+  "structures": [
+    {
+      "structure": "olympus:spartan_barracks",
+      "weight": 1
+    }
+  ]
+}

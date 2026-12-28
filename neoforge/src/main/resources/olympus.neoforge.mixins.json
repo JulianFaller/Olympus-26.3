@@ -11,7 +11,8 @@
   ],
   "client": [
     "LivingEntityRendererMixin",
-    "RenderTypeAccessor"
+    "RenderTypeAccessor",
+    "WingsLayerMixin"
   ],
   "server": [],
   "injectors": {

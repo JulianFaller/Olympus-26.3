@@ -11,6 +11,56 @@ The migration adapts Renderpearl pipelines and reversed depth, model submission 
 
 NeoForge 26.3 uses synced configs in place of the old server config type. The file remains named `olympus-server.toml`. When bringing over customized world settings, copy the old world's `serverconfig/olympus-server.toml` to `syncedconfig/olympus-server.toml` in that world; the global fallback is `config/olympus-server.toml`.
 
+### The Minotaur's labyrinth
+
+Look for a small marble pavilion with a gold crest in new plains, sunflower plains, savanna, desert or meadow chunks. The ladder leads to one of four underground mazes. Watch for webs over magma. In the arena, the Minotaur roars and lowers its horns before charging in a straight line. Dodge sideways. When mob griefing is enabled it can smash cracked Pentelic marble bricks.
+
+Use `/locate structure olympus:minotaur_labyrinth` to find a dungeon with commands. Defeating the boss drops one horn and one random artifact from Ares' helmet and shield, Hades' amulet and bident, or Poseidon's crown.
+
+- **Wings of Icarus** — Craft with feathers on either side of the horn in the top row, feathers around honeycomb in the middle, and air cloud blocks in the bottom corners. Equip in the chest slot, begin gliding as with an elytra, then hold Jump and look where you want to fly. After 12 seconds at or above Y 200, heat reaches 100%, the wings are destroyed and you fall immediately. Descend below Y 200 before the wax melts to cool it.
+- **Pegasus** — Use the horn in your main hand with a golden apple in your off hand on open, flat ground. Both are consumed on success. Tame the horse by riding it, equip a saddle, then jump and hold Forward. Look up to climb or down to dive. Release Forward to descend gently.
+
+### Medusa's temple
+
+Look for a green-roofed marble temple in newly generated plains, sunflower plains, savannas, forests, birch forests or flower forests. Use `/locate structure olympus:gorgon_temple` to find one. Two treasure rooms flank the eye mosaic.
+
+When Medusa's eyes flare, look away or move behind a column before the two-second warning ends. Dodge the venom spat by her snakes, leave the green circle before the tail sweep and watch for venomous snakes. At half health her mask breaks and she attacks faster with five venom shots per volley.
+
+Medusa drops her head and three to six scales. Right-click with the head to petrify visible monsters within 14 blocks in front of you for three seconds. The 25-second cooldown starts only on a hit. Use the scales to craft or repair the Aegis of Athena. Adjust the encounter and rewards in the `[medusa]` section of `olympus-server.toml`.
+
+### Aegis of Athena
+
+Craft the Aegis with a Gorgon scale between two gold ingots in the top row, Medusa's head between two more scales in the middle and a shield in the bottom center. The recipe consumes the head. Blocking a hostile mob's melee attack petrifies it for 2.5 seconds. The effect recharges for 10 seconds while ordinary blocking remains available. Repair the shield with Gorgon scales at an anvil.
+
+### Encounters in the Overworld
+
+- **Cursed hoplites** spawn on dark, open ground in groups of two or three. When nearby soldiers focus on the same enemy, their phalanx reduces frontal damage by 65%. Flank them, strike during a spear thrust or petrify a soldier to break the formation. A stronger captain and two guards defend the Spartan barracks on level ground in plains, savannas, meadows and deserts. Find one with `/locate structure olympus:spartan_barracks`.
+- **The Hydra** lives in swamps and mangrove swamps. Find its arena with `/locate structure olympus:hydra_lair`. Dodge the marked venom pools and tail sweep. At 75%, 50% and 25% health it can lose a head. Burn the Hydra within five seconds to seal the wound or two heads grow back and the boss heals. Its last head stays attached. Both chests contain flint and steel. Surround a Hydra fang with eight arrows to craft eight Poison II arrows.
+- **Sirens** hunt in oceans and lure players into the water. Sneak, break line of sight or petrify the singer to escape. Riding in a boat also protects against the song. Two sirens guard a sunken temple on the deep ocean floor. Use `/locate structure olympus:sunken_temple` to find one.
+
+Structures generate in new chunks. Tune these encounters and the shield in the `[hoplites]`, `[hydra]`, `[siren]` and `[aegis]` sections of `olympus-server.toml`.
+
+### Overworld landmarks
+
+These structures appear in newly generated chunks. Each has one supply chest with a separate loot table. Boss relics still require their encounters.
+
+| Landmark | Biomes | Possible finds | Locate command |
+| --- | --- | --- | --- |
+| Hermes' waystation | Plains, sunflower plains, savanna, savanna plateau, meadow | Food, honeycomb, saddle, lead, compass | `/locate structure olympus:hermes_waystation` |
+| Spring of Artemis | Forest, flower forest, birch forest, old growth birch forest, dark forest, cherry grove | Feathers, arrows, bow, name tag | `/locate structure olympus:artemis_spring` |
+| Forge of Hephaestus | Windswept hills, windswept gravelly hills, stony peaks, savanna plateau, badlands, wooded badlands, desert | Raw metals, coal, iron tools, diamond | `/locate structure olympus:hephaestus_forge` |
+
+### Artifact sets
+
+| Equipment | Activation and effect |
+| --- | --- |
+| Ares helmet, spear in main hand, charged shield in off hand | Kill a monster for healing, Speed II and Haste II. |
+| Hades helmet, bident in main hand, amulet in off hand | Record kills with the bident, then sneak and use it to summon a formation of up to three servants within the existing minion cap. |
+| Poseidon crown, trident in main hand | Sneak near monsters to pull them toward a point three blocks ahead and slow them. |
+| Hermes sandals and Wings of Icarus | Hold Jump while gliding for 45% more thrust. |
+
+Adjust flight, heat, boss health, charge damage and set effects under `[mythology]` in `olympus-server.toml`.
+
 ### Build and automated verification
 
 Run from this repository with Java 25:
@@ -28,12 +78,12 @@ The test mod lives in `neoforge/src/gameTest/` and is excluded from release JARs
 
 Reports:
 
-- `neoforge/build/reports/gametest/results.xml`: 51 server behavior regression cases.
+- `neoforge/build/reports/gametest/results.xml`: 71 server behavior regression cases.
 - `neoforge/build/reports/gametest/client-results.json`: model, render, effect, and network checks from the real client.
 - `neoforge/runs/client-test/logs/latest.log`: client resource loading and runtime diagnostics.
-- `neoforge/build/libs/olympus-neoforge-26.3-1.1.1.jar`: release artifact.
+- `neoforge/build/libs/olympus-neoforge-26.3-2.0.0.jar`: release artifact.
 
-Server cases cover registered content, normal and elite harpy attributes and AI, Curios slot rules, cup charges and persistence, lethal damage protection and priority, Hades targeting, stun movement, Hermes jump limits, repairs and cooldowns, animal breeding, lightning chains, Ares charging/landing/throwing, Poseidon impact/splash/throwing, Artemis arrows and pet healing, crop growth, climbing roses, clouds, chest unlocking, trial waves and rewards, structure resources, and all payload codecs. The client resolves every item in GUI, first person, and third person contexts, cycles held items, and exercises entity renderers, Curios equipment, custom particles, post effects, and network handlers.
+Server cases cover registered content, normal and elite harpy attributes and AI, Curios slot rules, cup charges and persistence, lethal damage protection and priority, Hades targeting, stun movement, Hermes jump limits, repairs and cooldowns, animal breeding, lightning chains, Ares charging/landing/throwing, Poseidon impact/splash/throwing, Artemis arrows and pet healing, crop growth, climbing roses, clouds, chest unlocking, trial waves and rewards, structure resources, Overworld landmark generation and chest access, Medusa’s temple, gaze and relics, the Aegis, phalanx, Hydra regrowth, siren song, dungeon guardians, and all payload codecs. The client resolves every item in GUI, first person, and third person contexts, cycles held items, and exercises entity renderers, Curios equipment, custom particles, post effects, and network handlers.
 
 These checks validate the listed behavior and runtime paths. They do not prove exhaustive equivalence for every possible world, random AI decision, shader pack, multiplayer setup, or future NeoForge version, and do not replace a visual comparison against the original release.
 
@@ -44,7 +94,7 @@ The saved personal CI template is adapted for this Java/NeoForge project. It use
 - [CI](.github/workflows/ci.yml) runs on branch pushes, pull requests, and manual dispatch. Dependabot branch pushes are excluded because its PR receives the checks. Every ordinary push keeps its run; only an older run of the same PR is cancelled.
 - The [shared build action](.github/actions/build-neoforge/action.yml) runs the offline distribution tests and `build :neoforge:verifyMigration`. Linux clients use Xvfb, Mesa software graphics, and a dummy audio driver. Gradle uses its official cache action with the basic GitHub cache provider and a cache directory outside the checkout. Only this repository's trusted `main` builds can write that cache.
 - Build artifacts contain the production JAR, available source/Javadoc JARs, `SHA256SUMS`, and `build-info.json`. The primary JAR's embedded mod, Minecraft, NeoForge, and version metadata are verified; the test mod cannot enter the distribution. Artifacts and runtime diagnostics are retained for 14 days. Worlds are excluded.
-- [Tag releases](.github/workflows/release.yml) require a `v*` tag matching `v{version}` in `gradle.properties` and a commit in `main` history. For the current version, that is `v1.1.1`. The same shared build produces the exact artifact downloaded by the publication job; only that job receives repository write permission. Assets are uploaded to a draft and downloaded again to verify their SHA-256 before publication. Published tags and conflicting draft assets are never overwritten. A failed publication job can resume identical partial draft assets. GitHub selects the latest stable release using its legacy version ordering.
+- [Tag releases](.github/workflows/release.yml) require a `v*` tag matching `v{version}` in `gradle.properties` and a commit in `main` history. For the current version, that is `v2.0.0`. The same shared build produces the exact artifact downloaded by the publication job; only that job receives repository write permission. Assets are uploaded to a draft and downloaded again to verify their SHA-256 before publication. Published tags and conflicting draft assets are never overwritten. A failed publication job can resume identical partial draft assets. GitHub selects the latest stable release using its legacy version ordering.
 
 The trusted repository is explicitly `badnng/Olympus-26.3`, which is itself a fork of the original Olympus project. Its identifier, rather than GitHub's general fork flag, controls distribution. Other forks and PR jobs receive no Telegram credentials. GitHub may require enabling Actions when first using these workflows in a fork. Commit and push the configuration before expecting remote runs; local checks do not mean a hosted workflow has run successfully.
 
@@ -72,7 +122,7 @@ Action references use full commit SHAs. Dependabot checks weekly and groups thei
 
 ```powershell
 python -B -m unittest discover -s .github/scripts -p 'test_*.py'
-python -B .github/scripts/build_metadata.py check-tag --project-root . --tag v1.1.1
+python -B .github/scripts/build_metadata.py check-tag --project-root . --tag v2.0.0
 ```
 
 These Python tests use temporary files and mocked HTTP/GitHub responses; they do not send notifications or publish releases. The current actionlint 1.7.12 schema does not yet know `concurrency.queue`; if using that version, ignore only its unknown `queue` key diagnostic after checking that the value remains `max`. Other syntax and expression diagnostics must still fail validation.

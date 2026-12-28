@@ -1,11 +1,18 @@
 package dev.xylonity.olympus.client;
 
+import com.google.common.reflect.TypeToken;
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.registry.OlympusAttachments;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.util.context.ContextKey;
 import dev.xylonity.olympus.client.entity.model.AbsorbedSoulModel;
 import dev.xylonity.olympus.client.entity.model.HarpyProjectileModel;
 import dev.xylonity.olympus.client.entity.renderer.AbsorbedSoulEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.HarpyEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.CerberusRenderer;
+import com.geckolib.model.DefaultedEntityGeoModel;
+import com.geckolib.renderer.GeoEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.HarpyProjectileEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.PoseidonTridentEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.SpearOfAresEntityRenderer;
@@ -52,9 +59,13 @@ import dev.xylonity.olympus.network.payload.SoulSalvationPayload;
 import dev.xylonity.olympus.common.entity.projectile.AbsorbedSoulEntity;
 import dev.xylonity.olympus.common.entity.projectile.HarpyProjectileEntity;
 import dev.xylonity.olympus.client.util.HadesInvisibilityRenderState;
+import dev.xylonity.olympus.client.util.IcarusFlight;
 import dev.xylonity.olympus.client.util.CameraShake;
 import dev.xylonity.olympus.client.sound.LyreMusicSound;
 import dev.xylonity.olympus.registry.OlympusItems;
+import dev.xylonity.olympus.config.OlympusConfig;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import dev.xylonity.olympus.registry.OlympusMobEffects;
 import dev.xylonity.olympus.registry.OlympusParticles;
 import net.minecraft.client.Minecraft;
@@ -96,6 +107,41 @@ import top.theillusivec4.curios.api.client.ICurioRenderer;
 
 @EventBusSubscriber(modid = Olympus.MOD_ID, value = Dist.CLIENT)
 public final class OlympusClientEvents {
+    @SubscribeEvent
+    public static void artifactHints(ItemTooltipEvent event) {
+        if (event.getEntity() == null) return;
+        var stack = event.getItemStack();
+        var tips = event.getToolTip();
+        if (stack.is(OlympusItems.AEGIS_SHIELD.get())) {
+            var config = OlympusConfig.INSTANCE;
+            tips.add(Component.translatable("olympus.aegis.tip", config.aegisPetrifyTicks.get() / 20.0, config.aegisCooldownSeconds.get()));
+        } else if (stack.is(OlympusItems.GORGON_SCALE.get())) {
+            tips.add(Component.translatable("olympus.aegis.scale_tip"));
+        } else if (stack.is(OlympusItems.HYDRA_FANG.get())) {
+            tips.add(Component.translatable("olympus.hydra.fang_tip"));
+        } else if (stack.is(OlympusItems.MEDUSA_HEAD.get())) {
+            var config = OlympusConfig.INSTANCE;
+            tips.add(Component.translatable("olympus.medusa.head_tip", config.headRange.get(), config.headPetrifyTicks.get() / 20.0, config.headCooldownSeconds.get()));
+        } else if (stack.is(OlympusItems.MINOTAUR_HORN.get())) {
+            tips.add(Component.translatable("olympus.horn.tip"));
+        } else if (stack.is(OlympusItems.ICARUS_WINGS.get())) {
+            tips.add(Component.translatable("olympus.icarus.tip", OlympusConfig.INSTANCE.icarusHeatHeight.get()));
+            tips.add(Component.translatable("olympus.icarus.warning").withStyle(net.minecraft.ChatFormatting.RED));
+        }
+        if (!OlympusConfig.INSTANCE.synergiesEnabled.get()) return;
+        if (stack.is(OlympusItems.SPEAR_OF_ARES.get())) {
+            tips.add(Component.translatable("olympus.set.ares"));
+        } else if (stack.is(OlympusItems.POSEIDON_TRIDENT.get())) {
+            tips.add(Component.translatable("olympus.set.poseidon"));
+        } else if (stack.is(OlympusItems.HADES_BIDENT.get())) {
+            tips.add(Component.translatable("olympus.set.hades"));
+        } else if (stack.is(OlympusItems.ICARUS_WINGS.get())) {
+            tips.add(Component.translatable("olympus.set.hermes"));
+        }
+    }
+
+
+    public static final ContextKey<Boolean> PETRIFIED = new ContextKey<>(Olympus.of("petrified"));
 
     private static final Identifier LIGHTNING_STUN_POST_EFFECT = Olympus.of("lightning_stun");
 
@@ -119,6 +165,24 @@ public final class OlympusClientEvents {
         event.registerEntityRenderer(OlympusEntities.SPEAR_OF_ARES.get(), SpearOfAresEntityRenderer::new);
         event.registerEntityRenderer(OlympusEntities.SUMMONING_SPEARS.get(), SummoningSpearsEntityRenderer::new);
         event.registerEntityRenderer(OlympusEntities.CERBERUS.get(), CerberusRenderer::new);
+        event.registerEntityRenderer(OlympusEntities.MEDUSA_VENOM.get(), context ->
+                new net.minecraft.client.renderer.entity.ThrownItemRenderer<>(context, 0.75F, true));
+        event.registerEntityRenderer(OlympusEntities.CURSED_HOPLITE.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("cursed_hoplite"))));
+        event.registerEntityRenderer(OlympusEntities.HOPLITE_CAPTAIN.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("hoplite_captain"))));
+        event.registerEntityRenderer(OlympusEntities.HYDRA.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("hydra"))));
+        event.registerEntityRenderer(OlympusEntities.SIREN.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("siren"))));
+        event.registerEntityRenderer(OlympusEntities.MEDUSA.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("medusa"))));
+        event.registerEntityRenderer(OlympusEntities.GORGON_SNAKE.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("gorgon_snake"))));
+        event.registerEntityRenderer(OlympusEntities.MINOTAUR.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("minotaur"))));
+        event.registerEntityRenderer(OlympusEntities.PEGASUS.get(), context ->
+                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("pegasus"))));
         event.registerEntityRenderer(OlympusEntities.HARPY.get(), HarpyEntityRenderer::new);
         event.registerEntityRenderer(OlympusEntities.ELITE_HARPY.get(), context -> new HarpyEntityRenderer(context, true));
         event.registerEntityRenderer(OlympusEntities.HARPY_PROJECTILE.get(), HarpyProjectileEntityRenderer::new);
@@ -199,10 +263,15 @@ public final class OlympusClientEvents {
 
     @SubscribeEvent
     public static void registerRenderStateModifiers(final RegisterRenderStateModifiersEvent event) {
+        event.registerEntityModifier(new TypeToken<LivingEntityRenderer<LivingEntity, LivingEntityRenderState, ?>>() {},
+                (entity, state) -> {
+                    if (entity.hasData(OlympusAttachments.PETRIFIED)) state.setRenderData(PETRIFIED, true);
+                });
         // Handles the player invisibility when the hades effect is active
         event.registerAvatarEntityModifier(new AvatarRenderStateModifier() {
             @Override
             public <T extends Avatar & ClientAvatarEntity> void accept(final T avatar, final @NonNull AvatarRenderState renderState) {
+                if (avatar instanceof Player player) IcarusFlight.extract(player, renderState);
                 renderState.setRenderData(HadesInvisibilityRenderState.ACTIVE, avatar.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES));
                 if (avatar instanceof Player player
                         && player.isUsingItem()

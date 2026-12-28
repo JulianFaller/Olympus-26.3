@@ -1,5 +1,6 @@
 package dev.xylonity.olympus.common.item.ability;
 
+import dev.xylonity.olympus.registry.OlympusEntities;
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.config.OlympusConfig;
 import java.util.ArrayList;
@@ -39,6 +40,9 @@ public final class BidentMinionAbility {
     private BidentMinionAbility() { }
 
     public static void recordKill(ServerPlayer player, Mob mob) {
+        if (mob.getType() == OlympusEntities.MINOTAUR.get() || mob.getType() == OlympusEntities.MEDUSA.get()
+                || mob.getType() == OlympusEntities.HYDRA.get() || mob.getType() == OlympusEntities.HOPLITE_CAPTAIN.get()
+                || mob.getType() == OlympusEntities.GORGON_SNAKE.get() || isMinion(mob)) return;
         String entityId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString();
         if (entityId.equals("minecraft:ender_dragon") || entityId.equals("minecraft:warden") || entityId.equals("minecraft:wither")) return;
         History history = get(player.level().getServer());
@@ -52,6 +56,10 @@ public final class BidentMinionAbility {
     }
 
     public static Result summon(ServerPlayer player) {
+        return summon(player, 0);
+    }
+
+    public static Result summon(ServerPlayer player, int formationSlot) {
         History history = get(player.level().getServer());
         String owner = player.getStringUUID();
         List<String> storedRecent = history.recent.get(owner);
@@ -60,6 +68,7 @@ public final class BidentMinionAbility {
         int active = history.activeCount(owner);
         final int maximumMinions = OlympusConfig.INSTANCE.hadesBidentMaximumMinions.get();
         if (active >= maximumMinions) {
+            if (formationSlot != 0) return Result.LIMIT_REACHED;
             return recallMinions(player, owner) ? Result.TELEPORTED : Result.LIMIT_REACHED;
         }
 
@@ -73,7 +82,7 @@ public final class BidentMinionAbility {
             if (type == null) continue;
             Entity created = type.create(player.level(), EntitySpawnReason.MOB_SUMMONED);
             if (!(created instanceof Mob mob)) continue;
-            Vec3 look = player.getLookAngle();
+            Vec3 look = player.getLookAngle().multiply(1, 0, 1).normalize().yRot(formationSlot * 2.4F);
             Vec3 pos = player.position().add(look.x * 1.8, 0, look.z * 1.8);
             mob.setPos(pos.x, player.getY(), pos.z);
             mob.setPersistenceRequired();

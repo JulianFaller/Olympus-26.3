@@ -18,6 +18,19 @@ public final class OlympusCreativeModeTabs {
                     .icon(() -> new ItemStack(OlympusItems.HELMET_OF_HADES.get()))
                     .displayItems((_, output) -> {
                         output.accept(OlympusItems.APHRODITE_LYRE.get());
+                        output.accept(OlympusItems.ICARUS_WINGS.get());
+                        output.accept(OlympusItems.MINOTAUR_HORN.get());
+                        output.accept(OlympusItems.MINOTAUR_SPAWN_EGG.get());
+                        output.accept(OlympusItems.CURSED_HOPLITE_SPAWN_EGG.get());
+                        output.accept(OlympusItems.HOPLITE_CAPTAIN_SPAWN_EGG.get());
+                        output.accept(OlympusItems.HYDRA_SPAWN_EGG.get());
+                        output.accept(OlympusItems.SIREN_SPAWN_EGG.get());
+                        output.accept(OlympusItems.HYDRA_FANG.get());
+                        output.accept(OlympusItems.AEGIS_SHIELD.get());
+                        output.accept(OlympusItems.MEDUSA_SPAWN_EGG.get());
+                        output.accept(OlympusItems.MEDUSA_HEAD.get());
+                        output.accept(OlympusItems.GORGON_SCALE.get());
+                        output.accept(OlympusItems.PEGASUS_SPAWN_EGG.get());
                         output.accept(OlympusItems.ARES_HELMET.get());
                         output.accept(OlympusItems.ARES_SHIELD.get());
                         output.accept(OlympusItems.BRACERS_OF_ZEUS.get());

@@ -2,6 +2,11 @@ package dev.xylonity.olympus.common.event;
 
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.effect.InvisibilityOfHadesEffect;
+import dev.xylonity.olympus.common.entity.HydraEntity;
+import dev.xylonity.olympus.common.entity.SirenEntity;
+import dev.xylonity.olympus.common.effect.PetrifiedEffect;
+import dev.xylonity.olympus.common.item.MedusaHeadItem;
+import dev.xylonity.olympus.registry.OlympusAttachments;
 import dev.xylonity.olympus.common.entity.HarpyEntity;
 import dev.xylonity.olympus.common.util.ArtemisArrow;
 import dev.xylonity.olympus.common.item.BracersOfZeusItem;
@@ -155,6 +160,10 @@ public final class OlympusServerEvents {
 
     @SubscribeEvent
     public static void registerSpawnPlacements(final RegisterSpawnPlacementsEvent event) {
+        event.register(OlympusEntities.CURSED_HOPLITE.get(), SpawnPlacementTypes.ON_GROUND,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Monster::checkSurfaceMonstersSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE);
+        event.register(OlympusEntities.SIREN.get(), SpawnPlacementTypes.IN_WATER,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, SirenEntity::checkSirenSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE);
         event.register(OlympusEntities.HARPY.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Monster::checkAnyLightMonsterSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE);
         event.register(OlympusEntities.ELITE_HARPY.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Monster::checkAnyLightMonsterSpawnRules, RegisterSpawnPlacementsEvent.Operation.REPLACE);
     }
@@ -216,6 +225,24 @@ public final class OlympusServerEvents {
 
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onAegisBlock(final LivingShieldBlockEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !event.getOriginalBlock()
+                || !event.getBlocked() || event.getBlockedDamage() <= 0
+                || !player.getUseItem().is(OlympusItems.AEGIS_SHIELD.get())
+                || !(event.getDamageSource().getDirectEntity() instanceof Mob attacker)
+                || !MedusaHeadItem.canPetrify(player, attacker)) return;
+
+        long now = player.level().getGameTime();
+        if (now < player.getData(OlympusAttachments.AEGIS_READY_AT)) return;
+        var config = OlympusConfig.INSTANCE;
+        if (PetrifiedEffect.apply(player.level(), player, attacker, config.aegisPetrifyTicks.get())) {
+            player.setData(OlympusAttachments.AEGIS_READY_AT, now + 20L * config.aegisCooldownSeconds.get());
+            player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("olympus.aegis.hit",
+                    attacker.getDisplayName(), config.aegisCooldownSeconds.get()));
+        }
+    }
+
     @SubscribeEvent
     public static void onAresShieldBlock(final LivingShieldBlockEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)
@@ -252,6 +279,11 @@ public final class OlympusServerEvents {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingDamagePre(final LivingDamageEvent.Pre event) {
+        if (event.getEntity() instanceof HydraEntity hydra) {
+            event.setNewDamage(hydra.clampHeadDamage(event.getSource(), event.getNewDamage()));
+            return;
+        }
+
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
@@ -308,6 +340,7 @@ public final class OlympusServerEvents {
         return mob instanceof WaterAnimal
                 || mob instanceof Drowned
                 || mob instanceof Guardian
+                || mob instanceof SirenEntity
                 || category == MobCategory.WATER_CREATURE
                 || category == MobCategory.WATER_AMBIENT
                 || category == MobCategory.UNDERGROUND_WATER_CREATURE

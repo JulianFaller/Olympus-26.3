@@ -1,5 +1,6 @@
 package dev.xylonity.olympus.common.item;
 
+import dev.xylonity.olympus.common.event.ArtifactSets;
 import dev.xylonity.olympus.common.item.ability.SummonCerberusAbility;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.common.util.OlympusTooltip;
@@ -31,6 +32,9 @@ public final class HadesBidentItem extends Item {
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
                 BidentMinionAbility.Result result = BidentMinionAbility.summon(serverPlayer);
+                if (result == BidentMinionAbility.Result.SUMMONED) {
+                    ArtifactSets.summonArmy(serverPlayer);
+                }
                 String key = switch (result) {
                     case SUMMONED -> "message.olympus.minion_summoned";
                     case TELEPORTED -> "message.olympus.minions_recalled";

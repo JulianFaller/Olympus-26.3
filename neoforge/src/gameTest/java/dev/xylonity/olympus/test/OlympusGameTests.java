@@ -11,7 +11,9 @@ import dev.xylonity.olympus.common.block.PoppyOfDemeterBlock;
 import dev.xylonity.olympus.common.block.entity.ParthenonSpawnerBlockEntity;
 import dev.xylonity.olympus.common.block.entity.PoppyOfDemeterBlockEntity;
 import dev.xylonity.olympus.common.effect.InvisibilityOfHadesEffect;
+import dev.xylonity.olympus.common.effect.PetrifiedEffect;
 import dev.xylonity.olympus.common.entity.HarpyEntity;
+import dev.xylonity.olympus.common.entity.MedusaEntity;
 import dev.xylonity.olympus.common.entity.ai.harpy.internal.*;
 import dev.xylonity.olympus.common.entity.projectile.AbsorbedSoulEntity;
 import dev.xylonity.olympus.common.entity.projectile.HarpyProjectileEntity;
@@ -21,6 +23,8 @@ import dev.xylonity.olympus.common.entity.projectile.SummoningSpearsEntity;
 import dev.xylonity.olympus.common.item.*;
 import dev.xylonity.olympus.common.util.ArtemisArrow;
 import dev.xylonity.olympus.config.OlympusConfig;
+import dev.xylonity.olympus.common.event.ArtifactSets;
+import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.registry.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -43,6 +47,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -67,6 +73,7 @@ import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -81,6 +88,26 @@ public final class OlympusGameTests {
 
     static {
         add("registered_content", OlympusGameTests::registeredContent);
+        add("labyrinth", OlympusGameTests::labyrinth);
+        add("gorgon_temple", OlympusGameTests::temple);
+        add("hermes_waystation", h -> landmark(h, "hermes_waystation", 15, 14, 19));
+        add("artemis_spring", h -> landmark(h, "artemis_spring", 19, 15, 21));
+        add("hephaestus_forge", h -> landmark(h, "hephaestus_forge", 17, 18, 19));
+        add("aegis", OlympusGameTests::aegis);
+        add("phalanx", OlympusGameTests::phalanx);
+        add("siren_song", OlympusGameTests::sirenSong);
+        add("hydra_heads", OlympusGameTests::hydraHeads);
+        add("hydra_lair", h -> guardedStructure(h, "hydra_lair", 41, 21, 41, new BlockPos(20, 4, 23), OlympusEntities.HYDRA.get()));
+        add("sunken_temple", h -> guardedStructure(h, "sunken_temple", 23, 14, 27, new BlockPos(7, 3, 11), OlympusEntities.SIREN.get()));
+        add("barracks_columns", OlympusGameTests::barracksColumns);
+        add("spartan_barracks", h -> guardedStructure(h, "spartan_barracks", 27, 15, 29, new BlockPos(13, 3, 20), OlympusEntities.HOPLITE_CAPTAIN.get()));
+        add("medusa_gaze", OlympusGameTests::gaze);
+        add("gorgon_relics", OlympusGameTests::gorgonRelics);
+        add("icarus", OlympusGameTests::icarus);
+        add("bloodlust", OlympusGameTests::bloodlust);
+        add("vortex", OlympusGameTests::vortex);
+        add("army", OlympusGameTests::army);
+        add("pegasus", OlympusGameTests::pegasus);
         add("harpy_attributes", h -> harpyAttributes(h, false));
         add("elite_harpy_attributes", h -> harpyAttributes(h, true));
         add("harpy_state_and_fall_immunity", OlympusGameTests::harpyState);
@@ -205,9 +232,500 @@ public final class OlympusGameTests {
         return mob;
     }
 
+    private static void checkGeneration(GameTestHelper h, String name, int width, int height, int depth) {
+        // Use the normal Overworld generator. The flat test platform is too shallow for a dungeon.
+        var level = h.getLevel();
+        var access = level.registryAccess();
+        var preset = access.lookupOrThrow(Registries.WORLD_PRESET)
+                .getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL).value();
+        var generator = (net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator) preset.overworld().orElseThrow().generator();
+        long seed = 2026L;
+        var random = net.minecraft.world.level.levelgen.RandomState.create(access.lookupOrThrow(Registries.NOISE),
+                seed, generator.generatorSettings().value());
+        var sampler = random.createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED);
+        var set = access.lookupOrThrow(Registries.STRUCTURE_SET).getValue(Olympus.of(name));
+        var spread = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) set.placement();
+        var holder = set.structures().getFirst().structure();
+        if (name.equals("spartan_barracks")) {
+            // Windswept cliff on seed 2026. Bypass biome filtering to exercise the slope check itself.
+            var cliff = new net.minecraft.world.level.ChunkPos(-228, 467);
+            var rejected = holder.value().generate(holder, level.dimension(), access, generator, generator.getBiomeSource(),
+                    sampler, random, level.getStructureTemplateManager(), seed, cliff, 0, level, biome -> true);
+            check(h, !rejected.isValid(), "Barracks must reject a mountainside even when the biome is eligible");
+        }
+        // Sample a grid across climate regions so rarer mountain and desert biomes are represented.
+        for (int i = 0; i < 256; i++) {
+            var chunk = spread.getPotentialStructureChunk(seed,
+                    (i % 16 - 8) * 5 * spread.spacing(), (i / 16 - 8) * 5 * spread.spacing());
+            var start = holder.value().generate(holder, level.dimension(), access, generator, generator.getBiomeSource(),
+                    sampler, random, level.getStructureTemplateManager(), seed, chunk, 0, level, holder.value().biomes()::contains);
+            if (start.isValid()) {
+                var box = start.getPieces().getFirst().getBoundingBox();
+                near(h, Math.min(box.getXSpan(), box.getZSpan()), width, name + " width");
+                near(h, Math.max(box.getXSpan(), box.getZSpan()), depth, name + " depth");
+                near(h, box.getYSpan(), height, name + " height");
+                return;
+            }
+        }
+        check(h, false, "No valid " + name + " starts in normal Overworld");
+    }
+
+    private static void landmark(GameTestHelper h, String name, int width, int height, int depth) {
+        checkGeneration(h, name, width, height, depth);
+        var level = h.getLevel();
+        var template = level.getStructureTemplateManager().get(Olympus.of(name)).orElseThrow();
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+        var chests = template.filterBlocks(BlockPos.ZERO, settings, Blocks.CHEST);
+        near(h, chests.size(), 1, name + " chest count");
+        var chest = chests.getFirst();
+        var lootId = Olympus.of("chests/" + name);
+        check(h, chest.nbt().getStringOr("LootTable", "").equals(lootId.toString()), name + " chest loot");
+        var target = h.absolutePos(new BlockPos(8, 2, 8));
+        settings.setBoundingBox(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
+                target.offset(-1, -1, -1), target.offset(1, 1, 1)));
+        template.placeInWorld(level, target.subtract(chest.pos()), target, settings, level.getRandom(), 2);
+        var front = target.relative(chest.state().getValue(ChestBlock.FACING));
+        check(h, level.isEmptyBlock(target.above()) && level.isEmptyBlock(front), name + " chest access");
+        check(h, level.getBlockEntity(target) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity container
+                && !container.isEmpty(), name + " chest must generate loot");
+        h.succeed();
+    }
+
+    private static void temple(GameTestHelper h) {
+        checkGeneration(h, "gorgon_temple", 41, 23, 45);
+        var level = h.getLevel();
+        var template = level.getStructureTemplateManager().get(Olympus.of("gorgon_temple")).orElseThrow();
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+        var chests = template.filterBlocks(BlockPos.ZERO, settings, Blocks.CHEST);
+        near(h, chests.size(), 2, "Side chamber chests");
+        for (var chest : chests) {
+            check(h, chest.nbt().getStringOr("LootTable", "").equals("olympus:chests/gorgon_temple"), "Temple chest loot");
+        }
+        check(h, template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.PENTELIC_MARBLE_COLUMN.get()).size() > 100, "Column cover");
+        var origin = h.absolutePos(new BlockPos(8, 2, 8));
+        settings.setBoundingBox(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
+                origin.offset(-5, -1, -5), origin.offset(5, 5, 5))).setFinalizeEntities(true);
+        template.placeInWorld(level, origin.offset(-20, -5, -28), origin, settings, level.getRandom(), 2);
+        var area = new net.minecraft.world.phys.AABB(origin).inflate(4);
+        var bosses = level.getEntitiesOfClass(MedusaEntity.class, area);
+        near(h, bosses.size(), 1, "Temple boss count");
+        var boss = bosses.getFirst();
+        check(h, boss.requiresCustomPersistence() && level.noCollision(boss), "Medusa must persist and have room");
+        near(h, boss.getHealth(), OlympusConfig.INSTANCE.medusaHealth.get(), "Medusa health");
+        boss.setHealth(boss.getMaxHealth() / 2);
+        boss.tick();
+        check(h, boss.isEnraged(), "Mask must break at half health");
+        var slayer = player(h);
+        boss.hurtServer(level, slayer.damageSources().playerAttack(slayer), 10000);
+        var loot = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area);
+        for (var item : java.util.List.of(OlympusItems.MEDUSA_HEAD.get(), OlympusItems.GORGON_SCALE.get())) {
+            check(h, loot.stream().anyMatch(drop -> drop.getItem().is(item)), "Missing Medusa loot " + item);
+        }
+        h.succeed();
+    }
+
+    private static void gaze(GameTestHelper h) {
+        var player = player(h);
+        var medusa = OlympusEntities.MEDUSA.get().create(h.getLevel(), EntitySpawnReason.COMMAND);
+        medusa.setPos(player.position().add(0, 0, 5));
+        medusa.setNoGravity(true);
+        h.getLevel().addFreshEntity(medusa);
+        medusa.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        player.setYRot(0);
+        player.setXRot(-14);
+        check(h, medusa.isLookingAtMe(player, 0.1, false, false, medusa.getEyeY()), "Face the boss");
+        player.setYRot(180);
+        player.setYHeadRot(180);
+        check(h, !medusa.isLookingAtMe(player, 0.1, false, false, medusa.getEyeY()), "Looking away protects");
+        player.setYRot(0);
+        player.setYHeadRot(0);
+        var cover = player.blockPosition().offset(0, 2, 2);
+        h.getLevel().setBlockAndUpdate(cover, OlympusBlocks.PENTELIC_MARBLE_COLUMN.get().defaultBlockState());
+        check(h, !medusa.isLookingAtMe(player, 0.1, false, false, medusa.getEyeY()), "Column interrupts gaze");
+        h.getLevel().setBlockAndUpdate(cover, Blocks.AIR.defaultBlockState());
+        medusa.setTarget(player);
+        for (int i = 0; i < 33 + OlympusConfig.INSTANCE.gazeWarningTicks.get(); i++) medusa.tick();
+        check(h, !player.hasEffect(OlympusMobEffects.PETRIFIED), "Gaze must give time to react");
+        medusa.tick();
+        check(h, player.hasEffect(OlympusMobEffects.PETRIFIED), "Gaze petrifies after warning");
+        near(h, player.getAttributeValue(Attributes.MOVEMENT_SPEED), 0, "Stone movement");
+        int delay = OlympusConfig.INSTANCE.attackIntervalTicks.get();
+        for (int i = 0; i < delay + 13; i++) medusa.tick();
+        var area = medusa.getBoundingBox().inflate(5);
+        var volley = h.getLevel().getEntitiesOfClass(dev.xylonity.olympus.common.entity.projectile.MedusaVenomEntity.class,
+                area, shot -> shot.getOwner() == medusa);
+        near(h, volley.size(), 3, "Initial Medusa volley");
+        float health = player.getHealth();
+        for (var shot : volley) {
+            for (int i = 0; i < 4 && shot.isAlive(); i++) shot.tick();
+            shot.discard();
+        }
+        check(h, player.hasEffect(MobEffects.POISON) && player.getHealth() < health, "Venom damages and poisons on impact");
+        var center = medusa.blockPosition();
+        for (var pos : BlockPos.betweenClosed(center.offset(-2, -1, -2), center.offset(2, -1, 2))) {
+            h.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        for (int i = 0; i < delay + 19; i++) medusa.tick();
+        var snakes = h.getLevel().getEntitiesOfClass(dev.xylonity.olympus.common.entity.GorgonSnakeEntity.class, area);
+        near(h, snakes.size(), OlympusConfig.INSTANCE.broodSize.get(), "Brood summons");
+        medusa.discard();
+        for (var snake : snakes) {
+            snake.tick();
+            check(h, snake.isRemoved(), "Summons disappear with Medusa");
+        }
+        h.succeed();
+    }
+
+    private static void aegis(GameTestHelper h) {
+        var player = player(h);
+        var gold = new ItemStack(Items.GOLD_INGOT);
+        var scale = new ItemStack(OlympusItems.GORGON_SCALE.get());
+        var input = CraftingInput.of(3, 3, List.of(gold, scale, gold, scale, new ItemStack(OlympusItems.MEDUSA_HEAD.get()),
+                scale, ItemStack.EMPTY, new ItemStack(Items.SHIELD), ItemStack.EMPTY));
+        var level = h.getLevel();
+        var shield = level.recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, level).orElseThrow().value().assemble(input);
+        check(h, shield.is(OlympusItems.AEGIS_SHIELD.get()), "Aegis recipe");
+        player.setYRot(0);
+        player.setItemInHand(InteractionHand.OFF_HAND, shield);
+        player.startUsingItem(InteractionHand.OFF_HAND);
+        for (int i = 0; i < 7; i++) player.doTick();
+        var first = target(h, 8, 10);
+        var second = target(h, 9, 10);
+        check(h, player.isBlocking(), "Aegis raised");
+        player.hurtServer(level, first.damageSources().mobAttack(first), 6);
+        check(h, first.hasEffect(OlympusMobEffects.PETRIFIED), "Blocked melee attack petrifies attacker");
+        player.hurtServer(level, second.damageSources().mobAttack(second), 6);
+        check(h, !second.hasEffect(OlympusMobEffects.PETRIFIED) && player.isBlocking(), "Passive recharge preserves blocking");
+        near(h, player.getHealth(), player.getMaxHealth(), "Both attacks blocked");
+        player.stopUsingItem();
+        player.setData(OlympusAttachments.AEGIS_READY_AT, 0L);
+        player.hurtServer(level, second.damageSources().mobAttack(second), 6);
+        check(h, !second.hasEffect(OlympusMobEffects.PETRIFIED), "Lowered Aegis cannot counter");
+        h.succeed();
+    }
+
+    private static void phalanx(GameTestHelper h) {
+        var player = player(h);
+        var soldier = h.spawn(OlympusEntities.CURSED_HOPLITE.get(), new BlockPos(7, 2, 12));
+        var captain = h.spawn(OlympusEntities.HOPLITE_CAPTAIN.get(), new BlockPos(9, 2, 12));
+        near(h, captain.getMaxHealth(), OlympusConfig.INSTANCE.captainHealth.get(), "Captain health");
+        near(h, soldier.getAttributeValue(Attributes.ATTACK_DAMAGE), OlympusConfig.INSTANCE.hopliteDamage.get(), "Spear damage");
+        soldier.setTarget(player);
+        captain.setTarget(player);
+        for (int i = 0; i < 4; i++) {
+            soldier.tick();
+            captain.tick();
+        }
+        check(h, soldier.isInPhalanx() && captain.isInPhalanx(), "Soldier and captain form a shield wall");
+        PetrifiedEffect.apply(h.getLevel(), player, captain, 40);
+        check(h, !captain.isInPhalanx(), "Petrification breaks the formation");
+        h.succeed();
+    }
+
+    private static void sirenSong(GameTestHelper h) {
+        var player = player(h);
+        var pos = new BlockPos(8, 2, 13);
+        h.setBlock(pos, Blocks.WATER);
+        h.setBlock(pos.above(), Blocks.WATER);
+        var siren = h.spawn(OlympusEntities.SIREN.get(), pos);
+        check(h, siren.canBreatheUnderwater(), "Sirens can live underwater");
+        siren.setTarget(player);
+        siren.tick();
+        check(h, siren.isSinging() && player.getDeltaMovement().z > 0, "Siren draws the player toward water");
+        player.setShiftKeyDown(true);
+        player.setDeltaMovement(Vec3.ZERO);
+        siren.tick();
+        check(h, siren.isSinging() && player.getDeltaMovement().z > 0, "Sneaking does not resist the song");
+        equip(h, player, "head", OlympusItems.POSEIDON_CROWN.get());
+        player.setDeltaMovement(Vec3.ZERO);
+        siren.tick();
+        check(h, !siren.isSinging() && siren.getTarget() == null && player.getDeltaMovement().equals(Vec3.ZERO),
+                "Poseidon's Crown breaks the song and drops aggro");
+        siren.setTarget(player);
+        check(h, siren.getTarget() == null && !siren.canAttack(player), "Sirens ignore Poseidon's Crown wearer");
+        var temple = h.getLevel().registryAccess().lookupOrThrow(Registries.STRUCTURE)
+                .getValue(ResourceKey.create(Registries.STRUCTURE, Olympus.of("sunken_temple")));
+        check(h, temple != null, "Sunken temple structure registered");
+        var override = temple.spawnOverrides().get(net.minecraft.world.entity.MobCategory.MONSTER);
+        check(h, override != null
+                && override.boundingBox() == net.minecraft.world.level.levelgen.structure.StructureSpawnOverride.BoundingBoxType.STRUCTURE
+                && override.spawns().unwrap().stream().anyMatch(entry -> entry.value().type() == OlympusEntities.SIREN.get()),
+                "Sunken temple spawns sirens like an ocean monument");
+        var box = net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
+                h.absolutePos(pos).offset(-5, -2, -5), h.absolutePos(pos).offset(5, 4, 5));
+        int cap = OlympusConfig.INSTANCE.sirenTempleMaxCount.get();
+        for (int i = 1; i < cap; i++) {
+            check(h, dev.xylonity.olympus.common.entity.SirenEntity.canSpawnInTemple(h.getLevel(), box),
+                    "Temple allows siren spawns below cap");
+            h.spawn(OlympusEntities.SIREN.get(), pos);
+        }
+        check(h, !dev.xylonity.olympus.common.entity.SirenEntity.canSpawnInTemple(h.getLevel(), box),
+                "Temple caps sirens at max count");
+        h.succeed();
+    }
+
+    private static void hydraHeads(GameTestHelper h) {
+        var hydra = h.spawn(OlympusEntities.HYDRA.get(), new BlockPos(8, 2, 8));
+        var slayer = player(h);
+        hydra.setNoAi(true);
+        hydra.setNoGravity(true);
+        float perHead = hydra.headHealth();
+        near(h, hydra.headCount(), 3, "Initial heads");
+        near(h, hydra.getHealth(), 3 * perHead, "Initial health matches heads");
+        hydra.hurtServer(h.getLevel(), slayer.damageSources().playerAttack(slayer), 10000);
+        check(h, hydra.isAlive(), "Hydra cannot die while heads remain");
+        near(h, hydra.headCount(), 2, "Head severed");
+        near(h, hydra.getHealth(), 2 * perHead, "Health tied to remaining heads");
+        for (int i = 0; i < OlympusConfig.INSTANCE.hydraRegrowTicks.get(); i++) hydra.tick();
+        near(h, hydra.headCount(), 4, "Two heads regrow");
+        near(h, hydra.getMaxHealth(), 4 * perHead, "Max health scales with regrown heads");
+        near(h, hydra.getHealth(), 4 * perHead, "Regrowth restores head health");
+        hydra.damageCooldownTime = 0;
+        hydra.hurtServer(h.getLevel(), slayer.damageSources().playerAttack(slayer), 10000);
+        near(h, hydra.headCount(), 3, "Head severed from four");
+        near(h, hydra.getHealth(), 3 * perHead, "Health matches three heads");
+        hydra.igniteForSeconds(2);
+        hydra.tick();
+        near(h, hydra.openWounds(), 0, "Fire seals the wound");
+        near(h, hydra.headCount(), 3, "Burned wound cannot regrow");
+        hydra.damageCooldownTime = 0;
+        hydra.hurtServer(h.getLevel(), slayer.damageSources().playerAttack(slayer), 10000);
+        check(h, hydra.isAlive() && hydra.headCount() == 2, "Still alive at two heads");
+        hydra.damageCooldownTime = 0;
+        hydra.hurtServer(h.getLevel(), slayer.damageSources().playerAttack(slayer), 10000);
+        check(h, hydra.isAlive() && hydra.headCount() == 1, "Still alive at one head");
+        near(h, hydra.getHealth(), perHead, "One head health left");
+        hydra.damageCooldownTime = 0;
+        hydra.hurtServer(h.getLevel(), slayer.damageSources().playerAttack(slayer), 10000);
+        check(h, !hydra.isAlive(), "Hydra dies when the last head is severed");
+        var arrow = new ItemStack(Items.ARROW);
+        var input = CraftingInput.of(3, 3, List.of(arrow, arrow, arrow, arrow, new ItemStack(OlympusItems.HYDRA_FANG.get()),
+                arrow, arrow, arrow, arrow));
+        var result = h.getLevel().recipeAccess().getRecipeFor(RecipeType.CRAFTING, input, h.getLevel()).orElseThrow().value().assemble(input);
+        check(h, result.is(Items.TIPPED_ARROW) && result.getCount() == 8
+                && result.get(DataComponents.POTION_CONTENTS).is(net.minecraft.world.item.alchemy.Potions.STRONG_POISON), "Fang recipe");
+        h.succeed();
+    }
+
+    private static void barracksColumns(GameTestHelper h) {
+        var template = h.getLevel().getStructureTemplateManager().get(Olympus.of("spartan_barracks")).orElseThrow();
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+        var columns = template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.PENTELIC_MARBLE_COLUMN.get())
+                .stream().filter(block -> block.pos().getZ() == 18).toList();
+        near(h, columns.size(), 30, "Six complete five-block columns");
+        for (int x : List.of(4, 6, 10, 16, 20, 22)) {
+            for (int y = 3; y <= 7; y++) {
+                var pos = new BlockPos(x, y, 18);
+                var part = switch (y) {
+                    case 3 -> PentelicMarbleColumnBlock.ColumnPart.BASE;
+                    case 7 -> PentelicMarbleColumnBlock.ColumnPart.CAPITAL;
+                    default -> PentelicMarbleColumnBlock.ColumnPart.MIDDLE;
+                };
+                check(h, columns.stream().anyMatch(block -> block.pos().equals(pos)
+                        && block.state().getValue(PentelicMarbleColumnBlock.PART) == part), "Missing column section at " + pos);
+            }
+        }
+        h.succeed();
+    }
+
+    private static void guardedStructure(GameTestHelper h, String name, int width, int height, int depth,
+                                         BlockPos localSpawn, net.minecraft.world.entity.EntityType<?> type) {
+        checkGeneration(h, name, width, height, depth);
+        var level = h.getLevel();
+        var template = level.getStructureTemplateManager().get(Olympus.of(name)).orElseThrow();
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+        var chests = template.filterBlocks(BlockPos.ZERO, settings, Blocks.CHEST);
+        near(h, chests.size(), 2, name + " treasure count");
+        var lootId = Olympus.of("chests/" + name);
+        for (var chest : chests) {
+            check(h, chest.nbt().getStringOr("LootTable", "").equals(lootId.toString()), name + " loot");
+        }
+        check(h, level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, lootId))
+                != net.minecraft.world.level.storage.loot.LootTable.EMPTY, name + " loot table missing");
+        var spawn = h.absolutePos(new BlockPos(8, 2, 8));
+        settings.setBoundingBox(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
+                spawn.offset(-3, -1, -3), spawn.offset(3, 5, 3))).setFinalizeEntities(true);
+        template.placeInWorld(level, spawn.subtract(localSpawn), spawn, settings, level.getRandom(), 2);
+        var guardians = level.getEntitiesOfClass(Mob.class, new net.minecraft.world.phys.AABB(spawn).inflate(2), mob -> mob.getType() == type);
+        near(h, guardians.size(), 1, name + " guardian");
+        var guard = guardians.getFirst();
+        check(h, (guard.isPersistenceRequired() || guard.requiresCustomPersistence()) && level.noCollision(guard), name + " guardian spawn");
+        h.succeed();
+    }
+
+    private static void gorgonRelics(GameTestHelper h) {
+        var player = player(h);
+        player.setYRot(0);
+        var front = target(h, 8, 12);
+        var back = target(h, 8, 4);
+        var head = new ItemStack(OlympusItems.MEDUSA_HEAD.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, head);
+        head.getItem().use(h.getLevel(), player, InteractionHand.MAIN_HAND);
+        check(h, front.hasEffect(OlympusMobEffects.PETRIFIED) && !back.hasEffect(OlympusMobEffects.PETRIFIED), "Head cone");
+        check(h, player.getCooldowns().isOnCooldown(head), "Medusa head cooldown");
+        front.updateDataBeforeSync();
+        check(h, front.hasData(OlympusAttachments.PETRIFIED), "Stone appearance synchronized");
+        for (int i = 0; i <= OlympusConfig.INSTANCE.headPetrifyTicks.get(); i++) front.tick();
+        front.updateDataBeforeSync();
+        check(h, !front.hasEffect(OlympusMobEffects.PETRIFIED) && !front.hasData(OlympusAttachments.PETRIFIED), "Stone expires");
+        head.use(h.getLevel(), player, InteractionHand.MAIN_HAND);
+        check(h, !front.hasEffect(OlympusMobEffects.PETRIFIED), "Cooldown prevents reuse");
+        player.getCooldowns().removeCooldown(player.getCooldowns().getCooldownGroup(head));
+        var wall = player.blockPosition().south(2);
+        for (int i = 0; i < 3; i++) h.getLevel().setBlockAndUpdate(wall.above(i), Blocks.STONE.defaultBlockState());
+        head.use(h.getLevel(), player, InteractionHand.MAIN_HAND);
+        check(h, !front.hasEffect(OlympusMobEffects.PETRIFIED) && !player.getCooldowns().isOnCooldown(head), "Cover blocks gaze without consuming cooldown");
+        front.setPos(player.position().add(0, 0, 1));
+        player.setXRot(48);
+        player.interactOn(front, InteractionHand.MAIN_HAND, Vec3.ZERO);
+        check(h, front.hasEffect(OlympusMobEffects.PETRIFIED), "Right-click on a nearby monster's body");
+        h.succeed();
+    }
+
+    private static void labyrinth(GameTestHelper h) {
+        checkGeneration(h, "minotaur_labyrinth", 45, 24, 45);
+        var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
+        for (int i = 0; i < 4; i++) {
+            var template = h.getLevel().getStructureTemplateManager().get(Olympus.of("minotaur_labyrinth_" + i)).orElseThrow();
+            near(h, template.filterBlocks(BlockPos.ZERO, settings, Blocks.LADDER).size(), 16, "Entrance ladder");
+            check(h, !template.filterBlocks(BlockPos.ZERO, settings, Blocks.MAGMA_BLOCK).isEmpty(), "Missing trap");
+            check(h, !template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.CRACKED_PENTELIC_MARBLE_BRICK.get()).isEmpty(), "Missing weak wall");
+            var floor = new java.util.HashSet<BlockPos>();
+            for (var block : template.filterBlocks(BlockPos.ZERO, settings, Blocks.AIR)) {
+                if (block.pos().getY() == 2) floor.add(block.pos());
+            }
+            var queue = new java.util.ArrayDeque<BlockPos>();
+            queue.add(new BlockPos(22, 2, 22));
+            while (!queue.isEmpty()) {
+                var cell = queue.removeFirst();
+                for (var next : java.util.List.of(cell.north(), cell.south(), cell.east(), cell.west())) {
+                    if (floor.remove(next)) queue.add(next);
+                }
+            }
+            check(h, floor.isEmpty(), "Disconnected passages in layout " + i);
+        }
+        // Place just the arena within the test fixture, including the actual NBT boss.
+        var origin = h.absolutePos(new BlockPos(8, 1, 8));
+        settings.setBoundingBox(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
+                origin.offset(-5, 0, -5), origin.offset(5, 5, 5))).setFinalizeEntities(true);
+        var template = h.getLevel().getStructureTemplateManager().get(Olympus.of("minotaur_labyrinth_0")).orElseThrow();
+        template.placeInWorld(h.getLevel(), origin.offset(-38, 0, -38), origin, settings, h.getLevel().getRandom(), 2);
+        var bosses = h.getLevel().getEntitiesOfClass(dev.xylonity.olympus.common.entity.MinotaurEntity.class,
+                new net.minecraft.world.phys.AABB(origin).inflate(4));
+        near(h, bosses.size(), 1, "Arena boss count");
+        check(h, bosses.getFirst().requiresCustomPersistence(), "Boss must persist when players leave");
+        near(h, bosses.getFirst().getHealth(), OlympusConfig.INSTANCE.minotaurHealth.get(), "Boss health");
+        var slayer = player(h);
+        bosses.getFirst().hurtServer(h.getLevel(), slayer.damageSources().playerAttack(slayer), 10000);
+        var loot = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(origin).inflate(4));
+        near(h, loot.size(), 1, "Minotaur drop count");
+        check(h, loot.stream().allMatch(drop -> drop.getItem().is(OlympusItems.MINOTAUR_HORN.get())), "Only horn drop");
+        h.succeed();
+    }
+
+    private static void icarus(GameTestHelper h) {
+        var player = player(h);
+        var wings = new ItemStack(OlympusItems.ICARUS_WINGS.get());
+        check(h, wings.has(net.minecraft.core.component.DataComponents.GLIDER), "Wings must glide");
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, wings);
+        player.startFallFlying();
+        player.setLastClientInput(new net.minecraft.world.entity.player.Input(false, false, false, false, true, false, false));
+        var tick = new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player);
+        ArtifactSets.tick(tick);
+        double speed = OlympusConfig.INSTANCE.icarusSpeed.get();
+        near(h, player.getDeltaMovement().length(), speed, "Thrust");
+        check(h, player.hasData(OlympusAttachments.ICARUS_THRUST), "Powered flight must signal a wingbeat");
+        var jump = player.getLastClientInput();
+        player.setLastClientInput(net.minecraft.world.entity.player.Input.EMPTY);
+        ArtifactSets.tick(tick);
+        check(h, !player.hasData(OlympusAttachments.ICARUS_THRUST), "Gliding must stop the wingbeat");
+        player.setLastClientInput(jump);
+        // Curios caches queries for a tick. Use a second loadout for the same-tick comparison.
+        var swift = player(h);
+        equip(h, swift, "feet", OlympusItems.HERMES_SANDALS.get());
+        swift.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, wings.copy());
+        swift.startFallFlying();
+        swift.setLastClientInput(player.getLastClientInput());
+        ArtifactSets.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(swift));
+        near(h, swift.getDeltaMovement().length(), speed * OlympusConfig.INSTANCE.hermesBoost.get(), "Hermes speed");
+        player.setPos(player.getX(), OlympusConfig.INSTANCE.icarusHeatHeight.get() + 1, player.getZ());
+        int limit = OlympusConfig.INSTANCE.icarusHeatSeconds.get() * 20;
+        player.getPersistentData().putInt("olympus:icarus_heat", limit - 2);
+        ArtifactSets.tick(tick);
+        check(h, player.isFallFlying() && !wings.isEmpty(), "Wings must survive below 100%");
+        player.setDeltaMovement(1, 1, 0);
+        player.tickCount = 1;
+        ArtifactSets.tick(tick);
+        check(h, !player.isFallFlying() && player.getDeltaMovement().y < 0, "Immediate fall at maximum heat");
+        check(h, player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty(), "Wings must break");
+        check(h, !player.getPersistentData().contains("olympus:icarus_heat"), "Replacement must start cold");
+        check(h, !player.hasData(OlympusAttachments.ICARUS_THRUST), "Broken wings must clear thrust");
+        h.succeed();
+    }
+
+    private static void bloodlust(GameTestHelper h) {
+        var player = player(h);
+        equip(h, player, "head", OlympusItems.ARES_HELMET.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(OlympusItems.SPEAR_OF_ARES.get()));
+        var kill = new net.neoforged.neoforge.event.entity.living.LivingDeathEvent(target(h, 6, 6), player.damageSources().playerAttack(player));
+        ArtifactSets.onKill(kill);
+        check(h, !player.hasEffect(MobEffects.SPEED), "Incomplete set");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(OlympusItems.ARES_SHIELD.get()));
+        ArtifactSets.onKill(kill);
+        check(h, player.hasEffect(MobEffects.SPEED), "Full set");
+        h.succeed();
+    }
+
+    private static void vortex(GameTestHelper h) {
+        var player = player(h);
+        equip(h, player, "head", OlympusItems.POSEIDON_CROWN.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(OlympusItems.POSEIDON_TRIDENT.get()));
+        player.setShiftKeyDown(true);
+        player.setYRot(0);
+        var mob = target(h, 10, 11);
+        ArtifactSets.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
+        check(h, mob.hasEffect(MobEffects.SLOWNESS) && mob.getDeltaMovement().x < 0, "Vortex pull");
+        h.succeed();
+    }
+
+    private static void army(GameTestHelper h) {
+        var player = player(h);
+        equip(h, player, "head", OlympusItems.HELMET_OF_HADES.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(OlympusItems.HADES_BIDENT.get()));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(OlympusItems.AMULET_OF_HADES.get()));
+        player.setShiftKeyDown(true);
+        BidentMinionAbility.recordKill(player, target(h, 6, 6));
+        OlympusItems.HADES_BIDENT.get().use(h.getLevel(), player, InteractionHand.MAIN_HAND);
+        near(h, h.getLevel().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(4),
+                BidentMinionAbility::isMinion).size(), 3, "Army formation");
+        h.succeed();
+    }
+
+    private static void pegasus(GameTestHelper h) {
+        var player = player(h);
+        player.setYRot(0);
+        var pos = player.blockPosition().relative(player.getDirection(), 3);
+        h.getLevel().setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(OlympusItems.MINOTAUR_HORN.get()));
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.GOLDEN_APPLE));
+        OlympusItems.MINOTAUR_HORN.get().use(h.getLevel(), player, InteractionHand.MAIN_HAND);
+        var mounts = h.getLevel().getEntitiesOfClass(dev.xylonity.olympus.common.entity.PegasusEntity.class,
+                player.getBoundingBox().inflate(5));
+        near(h, mounts.size(), 1, "Pegasus summon");
+        check(h, player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty(), "Summon cost");
+        var mount = mounts.getFirst();
+        mount.tameWithName(player);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SADDLE));
+        player.getMainHandItem().interactLivingEntity(player, mount, InteractionHand.MAIN_HAND);
+        check(h, mount.isFlyingVehicle(), "Saddled Pegasus must support sustained flight");
+        check(h, mount.isTamed() && !mount.causeFallDamage(50, 1, player.damageSources().fall()), "Tamed mount fall immunity");
+        h.succeed();
+    }
+
     private static void registeredContent(GameTestHelper h) {
-        near(h, OlympusItems.ITEMS.getEntries().size(), 38, "Item count");
-        near(h, OlympusEntities.ENTITIES.getEntries().size(), 8, "Entity count");
+        near(h, OlympusItems.ITEMS.getEntries().size(), 51, "Item count");
+        near(h, OlympusEntities.ENTITIES.getEntries().size(), 17, "Entity count");
         OlympusItems.ITEMS.getEntries().forEach(entry -> check(h, !entry.get().getDefaultInstance().isEmpty(), "Empty item " + entry.getId()));
         OlympusBlocks.BLOCKS.getEntries().forEach(entry -> check(h, entry.get().defaultBlockState().getBlock() == entry.get(), "Block state " + entry.getId()));
         h.succeed();

@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 9952410,
+    "separation": 9,
+    "spacing": 27
+  },
+  "structures": [
+    {
+      "structure": "olympus:sunken_temple",
+      "weight": 1
+    }
+  ]
+}

@@ -12,6 +12,19 @@ public final class OlympusAttachments {
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Olympus.MOD_ID);
 
+    // The passive ability recharges per player without preventing normal shield use.
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> AEGIS_READY_AT =
+            ATTACHMENTS.register("aegis_ready_at", () -> AttachmentType.builder(() -> 0L).build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> PETRIFIED =
+            ATTACHMENTS.register("petrified", () -> AttachmentType.builder(() -> false)
+                    .sync(ByteBufCodecs.BOOL).build());
+
+    // Transient. Only transitions between gliding and powered flight need a network update.
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> ICARUS_THRUST =
+            ATTACHMENTS.register("icarus_thrust", () -> AttachmentType.builder(() -> false)
+                    .sync(ByteBufCodecs.BOOL).build());
+
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> ARTEMIS_ARROW = ATTACHMENTS.register(
             "artemis_arrow",
             () -> AttachmentType.builder(() -> false)

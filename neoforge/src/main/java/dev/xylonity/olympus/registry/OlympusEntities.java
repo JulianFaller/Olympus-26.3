@@ -1,6 +1,15 @@
 package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.entity.CursedHopliteEntity;
+import dev.xylonity.olympus.common.entity.HopliteCaptainEntity;
+import dev.xylonity.olympus.common.entity.HydraEntity;
+import dev.xylonity.olympus.common.entity.SirenEntity;
+import dev.xylonity.olympus.common.entity.MinotaurEntity;
+import dev.xylonity.olympus.common.entity.MedusaEntity;
+import dev.xylonity.olympus.common.entity.projectile.MedusaVenomEntity;
+import dev.xylonity.olympus.common.entity.GorgonSnakeEntity;
+import dev.xylonity.olympus.common.entity.PegasusEntity;
 import dev.xylonity.olympus.common.entity.projectile.AbsorbedSoulEntity;
 import dev.xylonity.olympus.common.entity.CerberusEntity;
 import net.minecraft.world.entity.animal.wolf.Wolf;
@@ -22,7 +31,37 @@ public final class OlympusEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<CerberusEntity>> CERBERUS = ENTITIES.registerEntityType(
             "cerberus", CerberusEntity::new, MobCategory.CREATURE, builder -> builder.sized(1.2F, 1.4F).clientTrackingRange(10));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<MinotaurEntity>> MINOTAUR = ENTITIES.registerEntityType(
+            "minotaur", MinotaurEntity::new, MobCategory.MONSTER, builder -> builder.sized(1.6F, 2.85F).clientTrackingRange(10));
+    public static final DeferredHolder<EntityType<?>, EntityType<PegasusEntity>> PEGASUS = ENTITIES.registerEntityType(
+            "pegasus", PegasusEntity::new, MobCategory.CREATURE, builder -> builder.sized(1.4F, 1.65F).passengerAttachments(1.4F).clientTrackingRange(12).updateInterval(1));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<CursedHopliteEntity>> CURSED_HOPLITE = ENTITIES.registerEntityType(
+            "cursed_hoplite", CursedHopliteEntity::new, MobCategory.MONSTER, builder -> builder.sized(0.75F, 1.98F).eyeHeight(1.7F).clientTrackingRange(12).notInPeaceful());
+    public static final DeferredHolder<EntityType<?>, EntityType<HopliteCaptainEntity>> HOPLITE_CAPTAIN = ENTITIES.registerEntityType(
+            "hoplite_captain", HopliteCaptainEntity::new, MobCategory.MONSTER, builder -> builder.sized(0.83F, 2.2F).eyeHeight(1.88F).clientTrackingRange(12).notInPeaceful());
+    public static final DeferredHolder<EntityType<?>, EntityType<HydraEntity>> HYDRA = ENTITIES.registerEntityType(
+            "hydra", HydraEntity::new, MobCategory.MONSTER, builder -> builder.sized(3.6F, 4F).eyeHeight(3.25F).clientTrackingRange(12).notInPeaceful());
+    public static final DeferredHolder<EntityType<?>, EntityType<SirenEntity>> SIREN = ENTITIES.registerEntityType(
+            "siren", SirenEntity::new, MobCategory.MONSTER, builder -> builder.sized(0.8F, 1.85F).eyeHeight(1.55F).clientTrackingRange(12).notInPeaceful());
+
+    public static final DeferredHolder<EntityType<?>, EntityType<MedusaEntity>> MEDUSA = ENTITIES.registerEntityType(
+            "medusa", MedusaEntity::new, MobCategory.MONSTER, builder -> builder.sized(1.7F, 3.45F).eyeHeight(2.94F).clientTrackingRange(12).notInPeaceful());
+    public static final DeferredHolder<EntityType<?>, EntityType<GorgonSnakeEntity>> GORGON_SNAKE = ENTITIES.registerEntityType(
+            "gorgon_snake", GorgonSnakeEntity::new, MobCategory.MONSTER, builder -> builder.sized(0.6F, 0.55F).noSave().noLootTable().notInPeaceful());
+
+    public static final DeferredHolder<EntityType<?>, EntityType<MedusaVenomEntity>> MEDUSA_VENOM = ENTITIES.registerEntityType(
+            "medusa_venom", MedusaVenomEntity::new, MobCategory.MISC, builder -> builder.sized(0.35F, 0.35F).noSave().noLootTable().clientTrackingRange(8).updateInterval(1));
+
     public static void registerAttributes(EntityAttributeCreationEvent event) {
+        event.put(CURSED_HOPLITE.get(), CursedHopliteEntity.attributes().build());
+        event.put(HOPLITE_CAPTAIN.get(), HopliteCaptainEntity.attributes().build());
+        event.put(HYDRA.get(), HydraEntity.attributes().build());
+        event.put(SIREN.get(), SirenEntity.attributes().build());
+        event.put(MEDUSA.get(), MedusaEntity.attributes().build());
+        event.put(GORGON_SNAKE.get(), GorgonSnakeEntity.attributes().build());
+        event.put(MINOTAUR.get(), MinotaurEntity.attributes().build());
+        event.put(PEGASUS.get(), PegasusEntity.createBaseHorseAttributes().build());
         event.put(CERBERUS.get(), Wolf.createAttributes().build());
     }
 

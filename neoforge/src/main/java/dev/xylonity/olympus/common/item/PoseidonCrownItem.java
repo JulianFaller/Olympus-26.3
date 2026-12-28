@@ -67,6 +67,7 @@ public final class PoseidonCrownItem extends Item implements ICurioItem {
         OlympusTooltip.append(tooltip, "poseidon_crown", 0x42C7D1,
                 OlympusTooltip.ability(1,
                         OlympusTooltip.property("sea_mobs_ignore", "✓"),
+                        OlympusTooltip.property("siren_song_immunity", "✓"),
                         OlympusTooltip.property("mining_fatigue_immunity", "✓")
                 ),
                 OlympusTooltip.ability(2,

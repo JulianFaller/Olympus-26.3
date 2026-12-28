@@ -1,6 +1,8 @@
 package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.item.MinotaurHornItem;
+import dev.xylonity.olympus.common.item.MedusaHeadItem;
 import dev.xylonity.olympus.common.item.BracersOfZeusItem;
 import dev.xylonity.olympus.common.item.ArtemisBowItem;
 import dev.xylonity.olympus.common.item.AphroditeLyreItem;
@@ -16,6 +18,9 @@ import dev.xylonity.olympus.common.item.PoseidonTridentItem;
 import dev.xylonity.olympus.common.item.PoseidonCrownItem;
 import dev.xylonity.olympus.common.item.HadesBidentItem;
 import dev.xylonity.olympus.common.item.SpearOfAresItem;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.equipment.EquipmentAssets;
+import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Unit;
@@ -36,6 +41,36 @@ public class OlympusItems {
 
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(Olympus.MOD_ID);
 
+    public static final DeferredItem<SpawnEggItem> CURSED_HOPLITE_SPAWN_EGG = ITEMS.registerItem("cursed_hoplite_spawn_egg", SpawnEggItem::new,
+            properties -> properties.spawnEgg(OlympusEntities.CURSED_HOPLITE.get()));
+    public static final DeferredItem<SpawnEggItem> HOPLITE_CAPTAIN_SPAWN_EGG = ITEMS.registerItem("hoplite_captain_spawn_egg", SpawnEggItem::new,
+            properties -> properties.spawnEgg(OlympusEntities.HOPLITE_CAPTAIN.get()));
+    public static final DeferredItem<SpawnEggItem> HYDRA_SPAWN_EGG = ITEMS.registerItem("hydra_spawn_egg", SpawnEggItem::new,
+            properties -> properties.spawnEgg(OlympusEntities.HYDRA.get()));
+    public static final DeferredItem<SpawnEggItem> SIREN_SPAWN_EGG = ITEMS.registerItem("siren_spawn_egg", SpawnEggItem::new,
+            properties -> properties.spawnEgg(OlympusEntities.SIREN.get()));
+    public static final DeferredItem<Item> HYDRA_FANG = ITEMS.registerSimpleItem("hydra_fang", properties -> properties.rarity(Rarity.RARE));
+
+    public static final DeferredItem<SpawnEggItem> MEDUSA_SPAWN_EGG = ITEMS.registerItem("medusa_spawn_egg", SpawnEggItem::new,
+            properties -> properties.spawnEgg(OlympusEntities.MEDUSA.get()));
+    public static final DeferredItem<MedusaHeadItem> MEDUSA_HEAD = ITEMS.registerItem("medusa_head", MedusaHeadItem::new,
+            properties -> properties.stacksTo(1).rarity(Rarity.EPIC));
+    public static final DeferredItem<Item> GORGON_SCALE = ITEMS.registerSimpleItem("gorgon_scale", properties -> properties.rarity(Rarity.RARE));
+
+    public static final DeferredItem<SpawnEggItem> MINOTAUR_SPAWN_EGG = ITEMS.registerItem("minotaur_spawn_egg", SpawnEggItem::new,
+            properties -> properties.spawnEgg(OlympusEntities.MINOTAUR.get()));
+    public static final DeferredItem<SpawnEggItem> PEGASUS_SPAWN_EGG = ITEMS.registerItem("pegasus_spawn_egg", SpawnEggItem::new,
+            properties -> properties.spawnEgg(OlympusEntities.PEGASUS.get()));
+    public static final DeferredItem<MinotaurHornItem> MINOTAUR_HORN = ITEMS.registerItem("minotaur_horn", MinotaurHornItem::new,
+            properties -> properties.rarity(Rarity.RARE));
+    public static final DeferredItem<Item> ICARUS_WINGS = ITEMS.registerSimpleItem("icarus_wings",
+            properties -> properties.durability(648).rarity(Rarity.EPIC).repairable(Items.PHANTOM_MEMBRANE)
+                    .component(DataComponents.GLIDER, Unit.INSTANCE)
+                    .component(DataComponents.EQUIPPABLE, Equippable.builder(EquipmentSlot.CHEST)
+                            .setEquipSound(SoundEvents.ARMOR_EQUIP_ELYTRA)
+                            .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, Olympus.of("icarus_wings")))
+                            .setDamageOnHurt(false).build()));
+
     public static final DeferredItem<SpawnEggItem> HARPY_SPAWN_EGG = ITEMS.registerItem("harpy_spawn_egg", SpawnEggItem::new, properties -> properties.spawnEgg(OlympusEntities.HARPY.get()));
     public static final DeferredItem<SpawnEggItem> ELITE_HARPY_SPAWN_EGG = ITEMS.registerItem("elite_harpy_spawn_egg", SpawnEggItem::new, properties -> properties.spawnEgg(OlympusEntities.ELITE_HARPY.get()));
     public static final DeferredItem<Item> PARTHENON_KEY = ITEMS.registerSimpleItem("parthenon_key", properties -> properties.rarity(Rarity.RARE));
@@ -47,10 +82,13 @@ public class OlympusItems {
     public static final DeferredItem<HelmetOfHadesItem> HELMET_OF_HADES = ITEMS.registerItem("helmet_of_hades", HelmetOfHadesItem::new, properties -> properties.stacksTo(1).rarity(Rarity.EPIC));
     public static final DeferredItem<AmuletOfHadesItem> AMULET_OF_HADES = ITEMS.registerItem("amulet_of_hades", AmuletOfHadesItem::new, properties -> properties.stacksTo(1).rarity(Rarity.EPIC));
     public static final DeferredItem<AresHelmetItem> ARES_HELMET = ITEMS.registerItem("ares_helmet", AresHelmetItem::new, properties -> properties.stacksTo(1).rarity(Rarity.EPIC));
-    public static final DeferredItem<AresShieldItem> ARES_SHIELD = ITEMS.registerItem("ares_shield", AresShieldItem::new, properties -> properties
-            .rarity(Rarity.EPIC)
-            .durability(336)
-            .repairable(Items.GOLD_BLOCK)
+    public static final DeferredItem<AresShieldItem> ARES_SHIELD = ITEMS.registerItem("ares_shield", AresShieldItem::new, properties ->
+            shieldProperties(properties.durability(336).repairable(Items.GOLD_BLOCK)));
+    public static final DeferredItem<ShieldItem> AEGIS_SHIELD = ITEMS.registerItem("aegis_shield", ShieldItem::new, properties ->
+            shieldProperties(properties.durability(672).repairable(GORGON_SCALE.get())));
+
+    private static Item.Properties shieldProperties(Item.Properties properties) {
+        return properties.rarity(Rarity.EPIC)
             .equippableUnswappable(EquipmentSlot.OFFHAND)
             .delayedComponent(DataComponents.BLOCKS_ATTACKS, provider -> new BlocksAttacks(
                     0.25F,
@@ -61,7 +99,9 @@ public class OlympusItems {
                     java.util.Optional.of(SoundEvents.SHIELD_BLOCK),
                     java.util.Optional.of(SoundEvents.SHIELD_BREAK)
             ))
-            .component(DataComponents.BREAK_SOUND, SoundEvents.SHIELD_BREAK));
+            .component(DataComponents.BREAK_SOUND, SoundEvents.SHIELD_BREAK);
+    }
+
     public static final DeferredItem<PoseidonCrownItem> POSEIDON_CROWN = ITEMS.registerItem("poseidon_crown", PoseidonCrownItem::new, properties -> properties.stacksTo(1).rarity(Rarity.EPIC));
     public static final DeferredItem<HermesSandalsItem> HERMES_SANDALS = ITEMS.registerItem("hermes_sandals", HermesSandalsItem::new, properties -> properties.stacksTo(1).rarity(Rarity.EPIC));
     public static final DeferredItem<InstrumentsOfHephaestusItem> INSTRUMENTS_OF_HEPHAESTUS = ITEMS.registerItem("instruments_of_hephaestus", InstrumentsOfHephaestusItem::new, properties -> properties.stacksTo(1).rarity(Rarity.EPIC));

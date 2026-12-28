@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 8713152,
+    "separation": 7,
+    "spacing": 23
+  },
+  "structures": [
+    {
+      "structure": "olympus:hephaestus_forge",
+      "weight": 1
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "H": "olympus:medusa_head",
+    "S": "olympus:gorgon_scale",
+    "B": "minecraft:shield"
+  },
+  "pattern": [
+    "GSG",
+    "SHS",
+    " B "
+  ],
+  "result": {
+    "id": "olympus:aegis_shield"
+  }
+}

@@ -1,13 +1,17 @@
 package dev.xylonity.olympus.test;
 
 import com.google.gson.GsonBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.xylonity.olympus.Olympus;
-import dev.xylonity.olympus.common.entity.HarpyEntity;
+import dev.xylonity.olympus.client.OlympusClientEvents;
+import dev.xylonity.olympus.client.item.model.IcarusWingsModel;
+import dev.xylonity.olympus.client.util.IcarusFlight;
 import dev.xylonity.olympus.network.payload.*;
 import dev.xylonity.olympus.registry.*;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelTargetBundle;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -44,9 +48,11 @@ public final class OlympusClientTests {
     private static final List<String> CHECKS = new ArrayList<>();
     private static int ticks;
     private static int worldTicks;
+    private static volatile int headTargetId;
     private static int frames;
     private static int itemIndex;
     private static boolean finished;
+    private static volatile boolean sceneReady;
 
     @SubscribeEvent
     public static void frame(RenderFrameEvent.Post event) {
@@ -77,7 +83,7 @@ public final class OlympusClientTests {
             }
             client.getSingleplayerServer().execute(() -> setupScene(client));
         }
-        if (worldTicks > 30 && worldTicks <= 30 + 34 * 8 && (worldTicks - 31) % 8 == 0) {
+        if (worldTicks > 30 && itemIndex < OlympusItems.ITEMS.getEntries().size() && (worldTicks - 31) % 5 == 0) {
             var entries = new ArrayList<>(OlympusItems.ITEMS.getEntries());
             var item = entries.get(itemIndex++).get();
             client.getSingleplayerServer().execute(() -> {
@@ -85,9 +91,28 @@ public final class OlympusClientTests {
                 player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
             });
         }
+        if (worldTicks == 150) {
+            var area = client.player.getBoundingBox().inflate(16);
+            for (var type : List.of(OlympusEntities.CURSED_HOPLITE.get(), OlympusEntities.HOPLITE_CAPTAIN.get(),
+                    OlympusEntities.HYDRA.get(), OlympusEntities.SIREN.get())) {
+                check(!client.level.getEntities(client.player, area, e -> e.getType() == type).isEmpty(),
+                        "Client received " + type);
+            }
+            check(!client.level.getEntitiesOfClass(dev.xylonity.olympus.common.entity.MedusaEntity.class, area).isEmpty(),
+                    "Medusa reached the client");
+            check(!client.level.getEntitiesOfClass(dev.xylonity.olympus.common.entity.GorgonSnakeEntity.class, area).isEmpty(),
+                    "Gorgon snake reached the client");
+        }
+        if (worldTicks == 280) {
+            checkIcarusPoses();
+            check(client.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get()),
+                    "Icarus wings synchronized for third-person rendering");
+            client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        }
         if (worldTicks == 310) {
             check(frames > 40, "World rendered frames");
-            check(itemIndex == 34, "Cycled all 34 held item models");
+            check(sceneReady, "Spawned entities and particles");
+            check(itemIndex == OlympusItems.ITEMS.getEntries().size(), "Cycled all held item models");
             check(CuriosApi.getCuriosInventory(client.player).orElseThrow().isEquipped(OlympusItems.HELMET_OF_HADES.get()), "Curios equipment synchronized");
             client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
             client.getSingleplayerServer().execute(() -> {
@@ -112,8 +137,68 @@ public final class OlympusClientTests {
             });
             client.options.setCameraType(CameraType.FIRST_PERSON);
         }
+        if (worldTicks == 405) {
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                var level = player.level();
+                var pos = new BlockPos(player.getBlockX(), player.getY() < 175 ? 240 : 96, player.getBlockZ());
+                for (int x = -6; x <= 6; x++) {
+                    for (int z = -3; z <= 9; z++) level.setBlockAndUpdate(pos.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+                }
+                player.teleportTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                player.setGameMode(GameType.SURVIVAL);
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(OlympusItems.MEDUSA_HEAD.get()));
+                var husk = net.minecraft.world.entity.EntityTypes.HUSK.create(level, EntitySpawnReason.COMMAND);
+                husk.setPos(player.position().add(0, 0, 3));
+                husk.setYRot(180);
+                husk.setYBodyRot(180);
+                husk.setYHeadRot(180);
+                husk.setNoAi(true);
+                level.addFreshEntity(husk);
+                headTargetId = husk.getId();
+            });
+        }
+        if (worldTicks == 420) {
+            client.player.setYRot(0);
+            client.player.setXRot(10);
+        }
         if (worldTicks == 440) {
             check(!client.gameRenderer.getAppliedPostEffects().contains(STUN), "Lightning post-effect removed after expiration");
+            check(client.player.getMainHandItem().is(OlympusItems.MEDUSA_HEAD.get()), "Medusa head equipped in survival");
+            client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+        }
+        if (worldTicks == 465 || worldTicks == 530) {
+            var target = client.level.getEntity(headTargetId);
+            check(target != null && target.hasData(OlympusAttachments.PETRIFIED) == (worldTicks == 465),
+                    worldTicks == 465 ? "Medusa head petrified a monster via the client" : "Stone appearance cleared on the client");
+            var state = client.getEntityRenderDispatcher().extractEntity(target, 1);
+            check(Boolean.TRUE.equals(state.getRenderData(OlympusClientEvents.PETRIFIED)) == (worldTicks == 465),
+                    "Stone render state at tick " + worldTicks);
+        }
+        if (worldTicks == 530) {
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(OlympusItems.AEGIS_SHIELD.get()));
+            });
+        }
+        if (worldTicks == 545) {
+            client.options.keyUse.setDown(true);
+            client.gameMode.useItem(client.player, InteractionHand.OFF_HAND);
+        }
+        if (worldTicks == 562) {
+            check(client.player.isBlocking(), "Aegis raised in off hand");
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                var husk = (net.minecraft.world.entity.Mob) player.level().getEntity(headTargetId);
+                player.hurtServer(player.level(), husk.damageSources().mobAttack(husk), 6);
+            });
+        }
+        if (worldTicks == 580) {
+            client.options.keyUse.setDown(false);
+            check(client.level.getEntity(headTargetId).hasData(OlympusAttachments.PETRIFIED), "Aegis petrified the attacker");
             CHECKS.add("Entity renderers, custom particle groups, Curios glow/glint, and all five payload handlers exercised");
             writeReport(true, "");
             finished = true;
@@ -121,12 +206,56 @@ public final class OlympusClientTests {
         }
     }
 
+    private static void checkIcarusPoses() {
+        var model = IcarusWingsModel.create(false);
+        var state = new AvatarRenderState();
+        var left = model.root().getChild("left_wing");
+        var right = model.root().getChild("right_wing");
+        var tip = left.getChild("primary_6");
+        model.setupAnim(state);
+        float folded = tip.zRot;
+        float restingAngle = left.zRot;
+        state.isFallFlying = true;
+        state.setRenderData(IcarusFlight.POSE, new IcarusFlight.Pose(1, 0));
+        model.setupAnim(state);
+        float pivot = left.y;
+        check(pivot > 4 && pivot < 10 && pivot == right.y && left.zRot == -right.zRot,
+                "Both flight pivots stay on the torso");
+        check(Math.abs(tip.zRot) > Math.abs(folded), "Primary feathers open when gliding");
+        state.setRenderData(IcarusFlight.POSE, new IcarusFlight.Pose(1, 1));
+        state.ageInTicks = 3.5F;
+        model.setupAnim(state);
+        float upstroke = left.xRot;
+        state.ageInTicks = 10.5F;
+        model.setupAnim(state);
+        check(Math.abs(left.xRot - upstroke) > 0.6F && left.xRot == right.xRot && left.y == pivot,
+                "Powered strokes move both wings around fixed pivots");
+        // The head is above Y = 0 in model space. Check the feather geometry as well as the joints.
+        float[] front = {Float.POSITIVE_INFINITY};
+        for (int power = 0; power <= 1; power++) {
+            state.setRenderData(IcarusFlight.POSE, new IcarusFlight.Pose(1, power));
+            for (int frame = 0; frame < (power == 0 ? 1 : 28); frame++) {
+                state.ageInTicks = frame * 0.5F;
+                model.setupAnim(state);
+                model.root().getExtentsForGui(new PoseStack(), point -> front[0] = Math.min(front[0], point.y()));
+            }
+        }
+        check(front[0] >= 0, "Feathers stay behind the head during gliding and powered flight");
+        state.isFallFlying = false;
+        state.setRenderData(IcarusFlight.POSE, new IcarusFlight.Pose(0, 0));
+        model.setupAnim(state);
+        check(tip.zRot == folded && left.zRot == restingAngle, "Landing restores folded feathers");
+    }
+
     private static void setupScene(Minecraft client) {
         var server = client.getSingleplayerServer();
         var player = server.getPlayerList().getPlayer(client.player.getUUID());
         var level = player.level();
         player.setGameMode(GameType.CREATIVE);
-        BlockPos origin = player.blockPosition();
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(OlympusItems.ICARUS_WINGS.get()));
+        // Keep the rendering fixtures clear of terrain and previously generated test structures.
+        BlockPos origin = new BlockPos(player.getBlockX(), 160, player.getBlockZ());
+        player.teleportTo(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
         for (int x = -8; x <= 8; x++) {
             for (int z = -8; z <= 8; z++) {
                 level.setBlockAndUpdate(origin.offset(x, -1, z), Blocks.STONE.defaultBlockState());
@@ -148,14 +277,32 @@ public final class OlympusClientTests {
         int index = 0;
         for (var entry : OlympusEntities.ENTITIES.getEntries()) {
             var entity = entry.get().create(level, EntitySpawnReason.COMMAND);
-            entity.setPos(player.position().add((index++ % 4 - 1.5) * 2, 1, 5 + index / 4));
+            entity.setPos(player.position().add((index % 5 - 2) * 3, 1, 4 + 3 * (index / 5)));
+            index++;
             entity.setNoGravity(true);
-            if (entity instanceof HarpyEntity harpy) harpy.setNoAi(true);
+            if (entity instanceof net.minecraft.world.entity.Mob mob) {
+                // Keep the renderer fixtures in view and safe from the spear projectiles.
+                mob.setNoAi(true);
+                mob.setPermanentlyInvulnerable(true);
+            }
             level.addFreshEntity(entity);
         }
         for (var entry : OlympusParticles.PARTICLES.getEntries()) {
-            level.sendParticles((ParticleOptions) entry.get(), player.getX(), player.getY() + 1, player.getZ() + 3, 3, 0.2, 0.2, 0.2, 0.01);
+            ParticleOptions options;
+            if (entry.get() == OlympusParticles.POSEIDON_GEYSER.get()) {
+                options = new net.minecraft.core.particles.GeyserParticleOptions(OlympusParticles.POSEIDON_GEYSER.get(), 3);
+            } else if (entry.get() == OlympusParticles.POSEIDON_GEYSER_PLUME.get()) {
+                options = new net.minecraft.core.particles.GeyserParticleOptions(OlympusParticles.POSEIDON_GEYSER_PLUME.get(), 3);
+            } else if (entry.get() == OlympusParticles.POSEIDON_GEYSER_BASE.get()) {
+                options = new net.minecraft.core.particles.GeyserBaseParticleOptions(OlympusParticles.POSEIDON_GEYSER_BASE.get(), 3, 1);
+            } else if (entry.get() == OlympusParticles.POSEIDON_GEYSER_POOF.get()) {
+                options = new net.minecraft.core.particles.GeyserBaseParticleOptions(OlympusParticles.POSEIDON_GEYSER_POOF.get(), 3, 1);
+            } else {
+                options = (ParticleOptions) entry.get();
+            }
+            level.sendParticles(options, player.getX(), player.getY() + 1, player.getZ() + 3, 3, 0.2, 0.2, 0.2, 0.01);
         }
+        sceneReady = true;
     }
 
     private static void check(boolean condition, String message) {

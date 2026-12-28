@@ -112,7 +112,133 @@ public final class OlympusConfig {
     public final ModConfigSpec.DoubleValue demeterPoppyGrowthIntervalSeconds;
     public final ModConfigSpec.IntValue demeterPoppyGrowthsPerTarget;
 
+    public final ModConfigSpec.BooleanValue synergiesEnabled;
+    public final ModConfigSpec.IntValue bloodlustSeconds;
+    public final ModConfigSpec.IntValue vortexRadius;
+    public final ModConfigSpec.IntValue vortexCooldownSeconds;
+    public final ModConfigSpec.IntValue armySize;
+    public final ModConfigSpec.DoubleValue hermesBoost;
+    public final ModConfigSpec.DoubleValue icarusSpeed;
+    public final ModConfigSpec.IntValue icarusHeatHeight;
+    public final ModConfigSpec.IntValue icarusHeatSeconds;
+    public final ModConfigSpec.DoubleValue pegasusSpeed;
+    public final ModConfigSpec.IntValue minotaurHealth;
+    public final ModConfigSpec.IntValue minotaurChargeDamage;
+    public final ModConfigSpec.BooleanValue minotaurBreakWalls;
+
+    public final ModConfigSpec.IntValue hopliteHealth;
+    public final ModConfigSpec.IntValue hopliteDamage;
+    public final ModConfigSpec.IntValue captainHealth;
+    public final ModConfigSpec.IntValue captainDamage;
+    public final ModConfigSpec.IntValue phalanxReduction;
+
+    public final ModConfigSpec.IntValue hydraHealth;
+    public final ModConfigSpec.IntValue hydraArmor;
+    public final ModConfigSpec.IntValue hydraDamage;
+    public final ModConfigSpec.IntValue hydraRange;
+    public final ModConfigSpec.IntValue hydraRegrowTicks;
+    public final ModConfigSpec.IntValue hydraRegrowHeal;
+    public final ModConfigSpec.IntValue hydraVenomDamage;
+    public final ModConfigSpec.IntValue hydraAttackInterval;
+
+    public final ModConfigSpec.IntValue sirenHealth;
+    public final ModConfigSpec.IntValue sirenDamage;
+    public final ModConfigSpec.IntValue sirenSongRange;
+    public final ModConfigSpec.IntValue sirenSongTicks;
+    public final ModConfigSpec.IntValue sirenSongCooldown;
+    public final ModConfigSpec.DoubleValue sirenPull;
+    public final ModConfigSpec.IntValue sirenTempleMaxCount;
+
+    public final ModConfigSpec.IntValue aegisPetrifyTicks;
+    public final ModConfigSpec.IntValue aegisCooldownSeconds;
+
+    public final ModConfigSpec.IntValue medusaHealth;
+    public final ModConfigSpec.IntValue medusaArmor;
+    public final ModConfigSpec.IntValue medusaDamage;
+    public final ModConfigSpec.IntValue medusaRange;
+    public final ModConfigSpec.IntValue gazeWarningTicks;
+    public final ModConfigSpec.IntValue petrifyTicks;
+    public final ModConfigSpec.IntValue volleyDamage;
+    public final ModConfigSpec.IntValue poisonTicks;
+    public final ModConfigSpec.IntValue tailDamage;
+    public final ModConfigSpec.IntValue tailRadius;
+    public final ModConfigSpec.IntValue broodSize;
+    public final ModConfigSpec.IntValue snakeDamage;
+    public final ModConfigSpec.IntValue attackIntervalTicks;
+    public final ModConfigSpec.IntValue headCooldownSeconds;
+    public final ModConfigSpec.IntValue headRange;
+    public final ModConfigSpec.IntValue headPetrifyTicks;
+
     private OlympusConfig(final ModConfigSpec.Builder builder) {
+        builder.push("hoplites");
+        hopliteHealth = builder.defineInRange("hopliteHealth", 36, 1, 1000);
+        hopliteDamage = builder.defineInRange("hopliteDamage", 7, 1, 100);
+        captainHealth = builder.defineInRange("captainHealth", 84, 1, 2000);
+        captainDamage = builder.defineInRange("captainDamage", 11, 1, 100);
+        phalanxReduction = builder.defineInRange("phalanxReduction", 65, 0, 90);
+        builder.pop();
+
+        builder.push("hydra");
+        hydraHealth = builder.defineInRange("hydraHealth", 360, 10, 5000);
+        hydraArmor = builder.defineInRange("hydraArmor", 12, 0, 30);
+        hydraDamage = builder.defineInRange("hydraDamage", 15, 1, 100);
+        hydraRange = builder.defineInRange("hydraRange", 36, 8, 64);
+        hydraRegrowTicks = builder.defineInRange("hydraRegrowTicks", 100, 20, 600);
+        hydraRegrowHeal = builder.defineInRange("hydraRegrowHeal", 24, 0, 500);
+        hydraVenomDamage = builder.defineInRange("hydraVenomDamage", 10, 1, 100);
+        hydraAttackInterval = builder.defineInRange("hydraAttackInterval", 60, 10, 600);
+        builder.pop();
+
+        builder.push("siren");
+        sirenHealth = builder.defineInRange("sirenHealth", 38, 1, 1000);
+        sirenDamage = builder.defineInRange("sirenDamage", 7, 1, 100);
+        sirenSongRange = builder.defineInRange("sirenSongRange", 22, 6, 48);
+        sirenSongTicks = builder.defineInRange("sirenSongTicks", 60, 10, 200);
+        sirenSongCooldown = builder.defineInRange("sirenSongCooldown", 150, 20, 1200);
+        sirenPull = builder.defineInRange("sirenPull", 0.075D, 0.01D, 0.25D);
+        sirenTempleMaxCount = builder.defineInRange("sirenTempleMaxCount", 10, 1, 50);
+        builder.pop();
+
+        builder.push("aegis");
+        aegisPetrifyTicks = builder.defineInRange("aegisPetrifyTicks", 50, 5, 200);
+        aegisCooldownSeconds = builder.defineInRange("aegisCooldownSeconds", 10, 1, 300);
+        builder.pop();
+
+        builder.push("medusa");
+        medusaHealth = builder.defineInRange("medusaHealth", 300, 10, 5000);
+        medusaArmor = builder.defineInRange("medusaArmor", 12, 0, 30);
+        medusaDamage = builder.defineInRange("medusaDamage", 14, 1, 100);
+        medusaRange = builder.defineInRange("medusaRange", 32, 8, 64);
+        gazeWarningTicks = builder.defineInRange("gazeWarningTicks", 40, 10, 200);
+        petrifyTicks = builder.defineInRange("petrifyTicks", 50, 5, 200);
+        volleyDamage = builder.defineInRange("volleyDamage", 8, 1, 50);
+        poisonTicks = builder.defineInRange("poisonTicks", 80, 10, 400);
+        tailDamage = builder.defineInRange("tailDamage", 12, 1, 100);
+        tailRadius = builder.defineInRange("tailRadius", 5, 2, 10);
+        broodSize = builder.defineInRange("broodSize", 3, 0, 6);
+        snakeDamage = builder.defineInRange("snakeDamage", 4, 1, 30);
+        attackIntervalTicks = builder.defineInRange("attackIntervalTicks", 65, 20, 200);
+        headCooldownSeconds = builder.defineInRange("headCooldownSeconds", 25, 1, 300);
+        headRange = builder.defineInRange("headRange", 14, 2, 32);
+        headPetrifyTicks = builder.defineInRange("headPetrifyTicks", 60, 5, 200);
+        builder.pop();
+
+        builder.push("mythology");
+        synergiesEnabled = builder.define("synergiesEnabled", true);
+        bloodlustSeconds = builder.defineInRange("bloodlustSeconds", 8, 1, 120);
+        vortexRadius = builder.defineInRange("vortexRadius", 6, 1, 16);
+        vortexCooldownSeconds = builder.defineInRange("vortexCooldownSeconds", 10, 1, 300);
+        armySize = builder.defineInRange("armySize", 3, 1, 10);
+        hermesBoost = builder.defineInRange("hermesBoost", 1.45D, 1D, 2D);
+        icarusSpeed = builder.defineInRange("icarusSpeed", 1.25D, 0.2D, 2D);
+        icarusHeatHeight = builder.defineInRange("icarusHeatHeight", 200, -64, 1024);
+        icarusHeatSeconds = builder.defineInRange("icarusHeatSeconds", 12, 1, 120);
+        pegasusSpeed = builder.defineInRange("pegasusSpeed", 0.8D, 0.2D, 2D);
+        minotaurHealth = builder.defineInRange("minotaurHealth", 160, 10, 2000);
+        minotaurChargeDamage = builder.defineInRange("minotaurChargeDamage", 12, 1, 100);
+        minotaurBreakWalls = builder.define("minotaurBreakWalls", true);
+        builder.pop();
+
         builder.push("aphroditeLyre");
         aphroditeLyreCooldownSeconds = builder
                 .comment("Cooldown (in seconds) after playing Aphrodite's Lyre")
