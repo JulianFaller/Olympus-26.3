@@ -5,7 +5,6 @@ import dev.xylonity.olympus.common.item.AresHelmetItem;
 import dev.xylonity.olympus.common.item.AresShieldItem;
 import dev.xylonity.olympus.common.item.HelmetOfHadesItem;
 import dev.xylonity.olympus.common.item.HermesSandalsItem;
-import dev.xylonity.olympus.common.item.PoseidonCrownItem;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusAttachments;
@@ -17,9 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -30,7 +27,6 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 public final class ArtifactSets {
     private static final OlympusConfig CONFIG = OlympusConfig.INSTANCE;
     private static final String HEAT = "olympus:icarus_heat";
-    private static final String VORTEX = "olympus:vortex_ready";
 
     private ArtifactSets() {}
 
@@ -39,6 +35,8 @@ public final class ArtifactSets {
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)
                 || !(event.getEntity() instanceof Enemy) || BidentMinionAbility.isMinion(event.getEntity())) return;
         if (!CONFIG.synergiesEnabled.get() || !player.getMainHandItem().is(OlympusItems.SPEAR_OF_ARES.get())
+                || !dev.xylonity.olympus.common.ascent.Relics.allowed(player, player.getMainHandItem())
+                || !dev.xylonity.olympus.common.ascent.Relics.allowed(player, player.getOffhandItem())
                 || !AresShieldItem.isCharged(player.getOffhandItem()) || !AresHelmetItem.isEquipped(player)) return;
         int ticks = CONFIG.bloodlustSeconds.get() * 20;
         player.addEffect(new MobEffectInstance(MobEffects.SPEED, ticks, 1));
@@ -49,6 +47,7 @@ public final class ArtifactSets {
 
     public static void summonArmy(ServerPlayer player) {
         if (!CONFIG.synergiesEnabled.get() || !player.getOffhandItem().is(OlympusItems.AMULET_OF_HADES.get())
+                || !dev.xylonity.olympus.common.ascent.Relics.allowed(player, player.getOffhandItem())
                 || !HelmetOfHadesItem.isEquipped(player)) return;
         for (int i = 1; i < CONFIG.armySize.get(); i++) {
             if (BidentMinionAbility.summon(player, i) != BidentMinionAbility.Result.SUMMONED) break;
@@ -64,33 +63,6 @@ public final class ArtifactSets {
         if (thrust != player.hasData(OlympusAttachments.ICARUS_THRUST)) {
             if (thrust) player.setData(OlympusAttachments.ICARUS_THRUST, true);
             else player.removeData(OlympusAttachments.ICARUS_THRUST);
-        }
-        if (!active) return;
-        if (player.tickCount % 4 == 0 && CONFIG.synergiesEnabled.get() && player.isShiftKeyDown()
-                && player.getMainHandItem().is(OlympusItems.POSEIDON_TRIDENT.get())
-                && PoseidonCrownItem.isEquipped(player)) vortex(player);
-    }
-
-    private static void vortex(ServerPlayer player) {
-        long now = player.level().getGameTime();
-        if (player.getPersistentData().getLongOr(VORTEX, 0) > now) return;
-        Vec3 center = player.position().add(player.getLookAngle().multiply(1, 0, 1).normalize().scale(3));
-        int radius = CONFIG.vortexRadius.get();
-        var enemies = player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(radius + 3),
-                mob -> mob instanceof Enemy && !mob.isAlliedTo(player) && !BidentMinionAbility.isMinion(mob)
-                        && mob.distanceToSqr(center) < radius * radius && player.hasLineOfSight(mob));
-        if (enemies.isEmpty()) return;
-        player.getPersistentData().putLong(VORTEX, now + CONFIG.vortexCooldownSeconds.get() * 20L);
-        for (Mob mob : enemies) {
-            Vec3 pull = center.subtract(mob.position()).multiply(1, 0, 1);
-            mob.setDeltaMovement(pull.scale(0.23).add(0, 0.32, 0));
-            mob.needsSync = true;
-            mob.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 60, 2));
-        }
-        for (int i = 0; i < 80; i++) {
-            double r = radius * i / 80.0;
-            player.level().sendParticles(ParticleTypes.SPLASH, center.x + r * Math.cos(i * 0.3),
-                    center.y + i * 0.02, center.z + r * Math.sin(i * 0.3), 2, 0.1, 0.1, 0.1, 0.02);
         }
     }
 

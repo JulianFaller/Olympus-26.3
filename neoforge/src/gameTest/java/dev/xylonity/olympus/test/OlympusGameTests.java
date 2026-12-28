@@ -2,6 +2,12 @@ package dev.xylonity.olympus.test;
 
 import com.mojang.authlib.GameProfile;
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.ascent.AscentView;
+import dev.xylonity.olympus.common.ascent.Kronos;
+import dev.xylonity.olympus.common.ascent.God;
+import dev.xylonity.olympus.common.ascent.Pantheon;
+import dev.xylonity.olympus.common.ascent.Relics;
+import dev.xylonity.olympus.common.ascent.Trials;
 import dev.xylonity.olympus.common.block.AirCloudBlock;
 import dev.xylonity.olympus.common.block.ClimbingRoseBlock;
 import dev.xylonity.olympus.common.block.LockedChestBlock;
@@ -93,6 +99,8 @@ public final class OlympusGameTests {
         add("hermes_waystation", h -> landmark(h, "hermes_waystation", 15, 14, 19));
         add("artemis_spring", h -> landmark(h, "artemis_spring", 19, 15, 21));
         add("hephaestus_forge", h -> landmark(h, "hephaestus_forge", 17, 18, 19));
+        add("four_thrones", OlympusGameTests::fourThrones);
+        add("ascent", OlympusGameTests::ascent);
         add("aegis", OlympusGameTests::aegis);
         add("phalanx", OlympusGameTests::phalanx);
         add("siren_song", OlympusGameTests::sirenSong);
@@ -105,7 +113,7 @@ public final class OlympusGameTests {
         add("gorgon_relics", OlympusGameTests::gorgonRelics);
         add("icarus", OlympusGameTests::icarus);
         add("bloodlust", OlympusGameTests::bloodlust);
-        add("vortex", OlympusGameTests::vortex);
+        add("tsunami", OlympusGameTests::tsunami);
         add("army", OlympusGameTests::army);
         add("pegasus", OlympusGameTests::pegasus);
         add("harpy_attributes", h -> harpyAttributes(h, false));
@@ -437,6 +445,8 @@ public final class OlympusGameTests {
         siren.tick();
         check(h, siren.isSinging() && player.getDeltaMovement().z > 0, "Sneaking does not resist the song");
         // Curios caches queries for a tick. Use a second player for the same-tick crown immunity check.
+        // Prevent target selection from reacquiring the first, unprotected player.
+        player.setGameMode(GameType.SPECTATOR);
         var crowned = player(h);
         equip(h, crowned, "head", OlympusItems.POSEIDON_CROWN.get());
         siren.setTarget(crowned);
@@ -679,7 +689,7 @@ public final class OlympusGameTests {
         h.succeed();
     }
 
-    private static void vortex(GameTestHelper h) {
+    private static void tsunami(GameTestHelper h) {
         var player = player(h);
         equip(h, player, "head", OlympusItems.POSEIDON_CROWN.get());
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(OlympusItems.POSEIDON_TRIDENT.get()));
@@ -687,8 +697,20 @@ public final class OlympusGameTests {
         player.setYRot(0);
         var mob = target(h, 10, 11);
         ArtifactSets.tick(new net.neoforged.neoforge.event.tick.PlayerTickEvent.Post(player));
-        check(h, mob.hasEffect(MobEffects.SLOWNESS) && mob.getDeltaMovement().x < 0, "Vortex pull");
-        h.succeed();
+        check(h, !mob.hasEffect(MobEffects.SLOWNESS) && mob.getDeltaMovement().x == 0, "Sneaking pulled a mob");
+        player.setShiftKeyDown(false);
+        var ahead = target(h, 8, 13);
+        var behind = target(h, 8, 5);
+        var wave = new dev.xylonity.olympus.common.ascent.Tsunami(player);
+        wave.tick(player);
+        near(h, ahead.getHealth(), 100, "Instantaneous wave damage");
+        h.onEachTick(() -> wave.tick(player));
+        h.runAfterDelay(13, () -> {
+            near(h, ahead.getHealth(), 100 - 2 * OlympusConfig.INSTANCE.ultimateDamage.get(), "Forward wave damage");
+            near(h, behind.getHealth(), 100, "Wave struck behind caster");
+            check(h, ahead.getZ() > player.getZ() + 5 || ahead.getDeltaMovement().z > 0, "No forward push");
+            h.succeed();
+        });
     }
 
     private static void army(GameTestHelper h) {
@@ -726,8 +748,8 @@ public final class OlympusGameTests {
     }
 
     private static void registeredContent(GameTestHelper h) {
-        near(h, OlympusItems.ITEMS.getEntries().size(), 51, "Item count");
-        near(h, OlympusEntities.ENTITIES.getEntries().size(), 17, "Entity count");
+        near(h, OlympusItems.ITEMS.getEntries().size(), 53, "Item count");
+        near(h, OlympusEntities.ENTITIES.getEntries().size(), 18, "Entity count");
         OlympusItems.ITEMS.getEntries().forEach(entry -> check(h, !entry.get().getDefaultInstance().isEmpty(), "Empty item " + entry.getId()));
         OlympusBlocks.BLOCKS.getEntries().forEach(entry -> check(h, entry.get().defaultBlockState().getBlock() == entry.get(), "Block state " + entry.getId()));
         h.succeed();
@@ -1355,7 +1377,116 @@ public final class OlympusGameTests {
         }
     }
 
+    private static void fourThrones(GameTestHelper h) {
+        var data = Pantheon.get(h.getLevel().getServer());
+        var players = new java.util.ArrayList<ServerPlayer>();
+        try {
+            for (var god : God.values()) {
+                var player = player(h);
+                players.add(player);
+                check(h, data.claim(god, player.getUUID(), god.name()), "Cannot assign " + god);
+                for (int i = 0; i < 15; i++) Trials.advance(player, true);
+                if (god == God.POSEIDON) {
+                    check(h, god.relics.size() == 2 && god.trials.get(12).target().equals("shipwreck"), "Poseidon path");
+                    check(h, player.getInventory().getNonEquipmentItems().stream().anyMatch(s -> s.is(Items.HEART_OF_THE_SEA)),
+                            "Missing Poseidon chapter IV reward");
+                    check(h, god.reward(3).equals(Items.HEART_OF_THE_SEA.getDefaultInstance().getHoverName()), "Journal reward");
+                }
+                for (var item : god.relics) {
+                    var relic = player.getInventory().getNonEquipmentItems().stream()
+                            .filter(stack -> stack.is(item.get())).findFirst().orElseThrow();
+                    check(h, Relics.allowed(player, relic), "Missing seal for " + item);
+                    check(h, relic.is(net.minecraft.tags.TagKey.create(Registries.ITEM, Olympus.of("keep_on_death"))),
+                            "Missing death protection for " + item);
+                }
+            }
+            var caller = players.getFirst();
+            caller.setYRot(0);
+            caller.setXRot(0);
+            var pos = caller.blockPosition().offset(0, -1, 6);
+            h.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            check(h, data.full(), "Roster incomplete");
+            var codec = Pantheon.TYPE.codecFactory().create(h.getLevel());
+            var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+            var saved = codec.encodeStart(ops, data).getOrThrow();
+            var restored = codec.parse(ops, saved).getOrThrow();
+            check(h, restored.god(caller.getUUID()) == God.ZEUS && Pantheon.step(restored.seat(God.ARES)) == 15,
+                    "Roster or progress lost on save");
+            for (int size = 1; size <= 4; size++) {
+                for (int i = 1; i < 4; i++) players.get(i).setGameMode(i < size ? GameType.SURVIVAL : GameType.SPECTATOR);
+                if (size < 4) {
+                    check(h, Kronos.summon(caller, false) == 0, "Missing warning for " + size);
+                    check(h, !data.finale().contains("active"), "Boss spawned before confirmation");
+                }
+                check(h, Kronos.summon(caller, size < 4) == 1, "Cannot summon in group of " + size);
+                check(h, Kronos.summon(caller, true) == 0, "Second Kronos summoned");
+                var bosses = h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10));
+                check(h, bosses.size() == 1, "Kronos count");
+                bosses.getFirst().discard();
+            }
+        } finally {
+            for (var god : God.values()) data.release(god);
+        }
+        h.succeed();
+    }
+
+    private static void ascent(GameTestHelper h) {
+        var owner = player(h);
+        var other = player(h);
+        var data = Pantheon.of(owner);
+        try {
+            check(h, data.claim(God.ZEUS, owner.getUUID(), "First"), "First claim");
+            check(h, !data.claim(God.ZEUS, other.getUUID(), "Second"), "Seat claimed twice");
+            check(h, !data.claim(God.ARES, owner.getUUID(), "First"), "Two gods for one player");
+            for (God god : God.values()) check(h, god.trials.size() == 15, "Incomplete path");
+            Trials.count(owner, "craft", "minecraft:shield");
+            check(h, Pantheon.step(data.seat(God.ZEUS)) == 0, "Wrong craft credited");
+            Trials.count(owner, "craft", "minecraft:bow");
+            check(h, Pantheon.step(data.seat(God.ZEUS)) == 1, "Bow craft missing");
+            for (int i = 1; i < 6; i++) Trials.advance(owner, true);
+            var stack = owner.getInventory().getNonEquipmentItems().stream()
+                    .filter(s -> s.is(OlympusItems.BRACERS_OF_ZEUS.get())).findFirst().orElseThrow();
+            check(h, Relics.allowed(owner, stack), "Bracers not bound");
+            check(h, data.claim(God.HADES, other.getUUID(), "Second"), "Second claim");
+            check(h, !Relics.allowed(other, stack), "Transferred relic usable");
+            check(h, !Relics.allowed(owner, new ItemStack(OlympusItems.THUNDERBOLT.get())), "Locked relic usable");
+            check(h, Relics.allowed(owner, new ItemStack(OlympusItems.ICARUS_WINGS.get())), "Wings restricted");
+            var lost = stack.split(1);
+            Relics.issue(owner, God.ZEUS, 0);
+            check(h, !Relics.allowed(owner, lost), "Recalled seal still usable");
+            var replacement = owner.getInventory().getNonEquipmentItems().stream()
+                    .filter(s -> s.is(OlympusItems.BRACERS_OF_ZEUS.get())).findFirst().orElseThrow();
+            check(h, Relics.allowed(owner, replacement), "Replacement missing");
+            data.reset(God.ZEUS);
+            check(h, !Relics.allowed(owner, replacement), "Reset left old seal active");
+            for (int i = 0; i < 15; i++) Trials.advance(other, true);
+            long castTime = h.getLevel().getGameTime();
+            near(h, dev.xylonity.olympus.common.ascent.Powers.cast(other, God.HADES, true), 1, "Hades ultimate cast");
+            var army = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class,
+                    other.getBoundingBox().inflate(5), z -> z.isBaby() && BidentMinionAbility.isMinion(z));
+            near(h, army.size(), OlympusConfig.INSTANCE.hadesArmyCount.get(), "Hades ultimate spawns 20 baby zombies");
+            long expectedExpiry = castTime + OlympusConfig.INSTANCE.hadesArmySeconds.get() * 20L;
+            check(h, army.stream().allMatch(z -> z.getPersistentData().getLongOr("olympus:expires", 0L) == expectedExpiry),
+                    "Hades baby zombies expire after 20 seconds");
+            for (var z : army) {
+                z.getPersistentData().putLong("olympus:expires", castTime);
+                BidentMinionAbility.tickMinion(z);
+            }
+            check(h, army.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved),
+                    "Hades baby zombies despawn on expiry");
+        } finally {
+            data.release(God.ZEUS);
+            data.release(God.HADES);
+        }
+        h.succeed();
+    }
+
     private static void networkCodecs(GameTestHelper h) {
+        var state = new net.minecraft.nbt.CompoundTag();
+        state.putString("god", "ARES");
+        roundTrip(h, AscentView.CODEC, new AscentView(state));
+        roundTrip(h, dev.xylonity.olympus.network.payload.TsunamiPayload.CODEC,
+                new dev.xylonity.olympus.network.payload.TsunamiPayload(Vec3.ZERO, Vec3.Z_AXIS, 14));
         roundTrip(h, dev.xylonity.olympus.network.payload.CameraShakePayload.STREAM_CODEC, new dev.xylonity.olympus.network.payload.CameraShakePayload(new Vec3(1.5, -2, 3.25), 36, 1.5F, 35));
         roundTrip(h, dev.xylonity.olympus.network.payload.LightningBoltPayload.STREAM_CODEC, new dev.xylonity.olympus.network.payload.LightningBoltPayload(Vec3.ZERO, new Vec3(2, 10, -3), true));
         roundTrip(h, dev.xylonity.olympus.network.payload.SoulSalvationPayload.STREAM_CODEC, new dev.xylonity.olympus.network.payload.SoulSalvationPayload(17, 16, true));

@@ -40,7 +40,7 @@ public final class BidentMinionAbility {
     private BidentMinionAbility() { }
 
     public static void recordKill(ServerPlayer player, Mob mob) {
-        if (mob.getType() == OlympusEntities.MINOTAUR.get() || mob.getType() == OlympusEntities.MEDUSA.get()
+        if (mob.getType() == OlympusEntities.KRONOS.get() || mob.getType() == OlympusEntities.MINOTAUR.get() || mob.getType() == OlympusEntities.MEDUSA.get()
                 || mob.getType() == OlympusEntities.HYDRA.get() || mob.getType() == OlympusEntities.HOPLITE_CAPTAIN.get()
                 || mob.getType() == OlympusEntities.GORGON_SNAKE.get() || isMinion(mob)) return;
         String entityId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString();
@@ -105,8 +105,19 @@ public final class BidentMinionAbility {
         return Result.SPAWN_BLOCKED;
     }
 
+    public static void bindTemporary(Mob mob, ServerPlayer player, long until) {
+        mob.getPersistentData().putString(OWNER_TAG, player.getStringUUID());
+        mob.getPersistentData().putBoolean(COUNTED_TAG, false);
+        mob.getPersistentData().putLong("olympus:expires", until);
+        mob.setPersistenceRequired();
+    }
+
     public static void tickMinion(Mob mob) {
         if (!(mob.level() instanceof ServerLevel level)) return;
+        if (mob.getPersistentData().getLongOr("olympus:expires", Long.MAX_VALUE) <= level.getGameTime()) {
+            mob.discard();
+            return;
+        }
         String ownerId = mob.getPersistentData().getString(OWNER_TAG).orElse("");
         if (ownerId.isEmpty()) return;
         if (mob.tickCount % 5 == 0) {
@@ -123,10 +134,10 @@ public final class BidentMinionAbility {
             mob.setTarget(null);
             return;
         }
-        Entity target = owner.getLastHurtMob();
-        if (target instanceof net.minecraft.world.entity.LivingEntity living && target.isAlive() && target != owner) {
-            if (mob.getTarget() != living) mob.setTarget(living);
-        } else if (mob.getTarget() != null && mob.getTarget() != owner) {
+        var target = getOwnerTarget(mob);
+        if (target != null) {
+            if (mob.getTarget() != target) mob.setTarget(target);
+        } else if (mob.getTarget() != null) {
             mob.setTarget(null);
         }
         if (mob.getPersistentData().getBoolean(MANUAL_ATTACK_TAG).orElse(false)
@@ -212,7 +223,17 @@ public final class BidentMinionAbility {
         String ownerId = mob.getPersistentData().getString(OWNER_TAG).orElse("");
         if (ownerId.isEmpty()) return null;
         ServerPlayer owner = level.getServer().getPlayerList().getPlayer(UUID.fromString(ownerId));
-        return owner == null ? null : owner.getLastHurtMob();
+        if (owner == null || owner.level() != level) return null;
+        var attacked = owner.getLastHurtMob();
+        if (isValidMinionTarget(owner, attacked)) return attacked;
+        var attacker = owner.getLastHurtByMob();
+        if (isValidMinionTarget(owner, attacker)) return attacker;
+        return null;
+    }
+
+    private static boolean isValidMinionTarget(ServerPlayer owner, net.minecraft.world.entity.LivingEntity candidate) {
+        return candidate != null && candidate.isAlive() && candidate != owner
+                && candidate.level() == owner.level() && !isMinion(candidate);
     }
 
     private static History get(MinecraftServer server) {

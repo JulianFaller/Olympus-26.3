@@ -21,6 +21,7 @@ public final class LightningBoltParticle extends Particle {
     private final Vec3 end;
 
     private final boolean skyStrike;
+    private final boolean localStrike;
 
     private final long seed;
 
@@ -49,9 +50,16 @@ public final class LightningBoltParticle extends Particle {
         this.zigzagAngle = unitRandom(mix64(seed ^ 0x510E527FADE682D1L)) * Math.PI * 2.0D;
 
         final double distance = Math.max(1.0D, start.distanceTo(end));
+        // Short sky bolts can overlap close to the camera during the storm.
+        this.localStrike = skyStrike && distance <= 48;
         this.hopCount = skyStrike ? Mth.clamp((int) Math.ceil(distance / 65.0D) + 3, 7, 9) : Mth.clamp((int) Math.ceil(distance / 2.4D) + 2, 5, 7);
-        this.amplitude = skyStrike ? Mth.clamp(distance * 0.115D, 9, 30) : Mth.clamp(distance * 0.18D, 0.55D, 1.35D);
-        this.baseWidth = skyStrike ? 0.25F : 0.045F;
+        if (localStrike) {
+            this.amplitude = distance * 0.06;
+            this.baseWidth = 0.042F;
+        } else {
+            this.amplitude = skyStrike ? Mth.clamp(distance * 0.115D, 9, 30) : Mth.clamp(distance * 0.18D, 0.55D, 1.35D);
+            this.baseWidth = skyStrike ? 0.25F : 0.045F;
+        }
 
         this.hopProgress = new double[hopCount];
         this.angles = new double[hopCount];
@@ -89,7 +97,7 @@ public final class LightningBoltParticle extends Particle {
     }
 
     public @Nullable RenderSnapshot extractSnapshot(final Camera camera, final float partialTick) {
-        if ((age & 1) != 0) {
+        if (!localStrike && (age & 1) != 0) {
             return null;
         }
 

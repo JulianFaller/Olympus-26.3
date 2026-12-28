@@ -41,7 +41,8 @@ public class HelmetOfHadesItem extends Item implements ICurioItem {
 
     @Override
     public boolean canEquipFromUse(final SlotContext slotContext, final ItemStack stack) {
-        return canEquip(slotContext, stack) && CuriosApi.getCuriosInventory(slotContext.entity())
+        return dev.xylonity.olympus.common.ascent.Relics.allowed(slotContext.entity(), stack)
+                && canEquip(slotContext, stack) && CuriosApi.getCuriosInventory(slotContext.entity())
                 .flatMap(handler -> handler.getStacksHandler(slotContext.identifier()))
                 .map(handler -> handler.getStacks().getStackInSlot(slotContext.index()).isEmpty())
                 .orElse(false);
@@ -87,7 +88,7 @@ public class HelmetOfHadesItem extends Item implements ICurioItem {
     public static boolean isEquipped(final LivingEntity entity) {
         return CuriosApi.getCuriosInventory(entity)
                 .flatMap(handler -> handler.findFirstCurio(OlympusItems.HELMET_OF_HADES.get()))
-                .isPresent();
+                .filter(slot -> dev.xylonity.olympus.common.ascent.Relics.allowed(entity, slot.stack())).isPresent();
     }
 
     /// Applies the special effect of the helmet of hades (when receiving a mortal hit)
@@ -95,7 +96,8 @@ public class HelmetOfHadesItem extends Item implements ICurioItem {
         // Checks if the helmet of hades is equipped
         final Optional<ItemStack> equippedHelmet = CuriosApi.getCuriosInventory(player)
                 .flatMap(handler -> handler.findFirstCurio(OlympusItems.HELMET_OF_HADES.get()))
-                .map(SlotResult::stack);
+                .map(SlotResult::stack)
+                .filter(stack -> dev.xylonity.olympus.common.ascent.Relics.allowed(player, stack));
         if (equippedHelmet.isEmpty() || player.getCooldowns().isOnCooldown(equippedHelmet.get())) {
             return false;
         }

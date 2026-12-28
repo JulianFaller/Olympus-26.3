@@ -49,6 +49,8 @@ public class OlympusItems {
             properties -> properties.spawnEgg(OlympusEntities.HYDRA.get()));
     public static final DeferredItem<SpawnEggItem> SIREN_SPAWN_EGG = ITEMS.registerItem("siren_spawn_egg", SpawnEggItem::new,
             properties -> properties.spawnEgg(OlympusEntities.SIREN.get()));
+    public static final DeferredItem<Item> ZEUS_CROWN = ITEMS.registerSimpleItem("zeus_crown", p -> p.stacksTo(1).rarity(Rarity.EPIC));
+    public static final DeferredItem<Item> THUNDERBOLT = ITEMS.registerSimpleItem("thunderbolt", p -> p.stacksTo(1).rarity(Rarity.EPIC));
     public static final DeferredItem<Item> HYDRA_FANG = ITEMS.registerSimpleItem("hydra_fang", properties -> properties.rarity(Rarity.RARE));
 
     public static final DeferredItem<SpawnEggItem> MEDUSA_SPAWN_EGG = ITEMS.registerItem("medusa_spawn_egg", SpawnEggItem::new,

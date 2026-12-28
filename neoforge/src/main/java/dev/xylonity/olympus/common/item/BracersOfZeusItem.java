@@ -48,7 +48,8 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
 
     @Override
     public boolean canEquipFromUse(final SlotContext slotContext, final ItemStack stack) {
-        return canEquip(slotContext, stack);
+        return dev.xylonity.olympus.common.ascent.Relics.allowed(slotContext.entity(), stack)
+                && canEquip(slotContext, stack);
     }
 
     @Override
@@ -78,7 +79,8 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
         // Checks if the bracers of zeus are equipped
         final Optional<ItemStack> equippedBracers = CuriosApi.getCuriosInventory(player)
                 .flatMap(handler -> handler.findFirstCurio(OlympusItems.BRACERS_OF_ZEUS.get()))
-                .map(SlotResult::stack);
+                .map(SlotResult::stack)
+                .filter(stack -> dev.xylonity.olympus.common.ascent.Relics.allowed(player, stack));
         if (equippedBracers.isEmpty() || player.getCooldowns().isOnCooldown(equippedBracers.get())) {
             return;
         }

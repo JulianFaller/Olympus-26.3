@@ -114,8 +114,6 @@ public final class OlympusConfig {
 
     public final ModConfigSpec.BooleanValue synergiesEnabled;
     public final ModConfigSpec.IntValue bloodlustSeconds;
-    public final ModConfigSpec.IntValue vortexRadius;
-    public final ModConfigSpec.IntValue vortexCooldownSeconds;
     public final ModConfigSpec.IntValue armySize;
     public final ModConfigSpec.DoubleValue hermesBoost;
     public final ModConfigSpec.DoubleValue icarusSpeed;
@@ -169,7 +167,38 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue headRange;
     public final ModConfigSpec.IntValue headPetrifyTicks;
 
+    public final ModConfigSpec.IntValue ultimateCooldown;
+    public final ModConfigSpec.IntValue zeusStormRadius;
+    public final ModConfigSpec.IntValue zeusStormSeconds;
+    public final ModConfigSpec.IntValue hadesArmyCount;
+    public final ModConfigSpec.IntValue hadesArmySeconds;
+    public final ModConfigSpec.IntValue ultimateDuration;
+    public final ModConfigSpec.IntValue ultimateRadius;
+    public final ModConfigSpec.IntValue ultimateDamage;
+    public final ModConfigSpec.IntValue relicCooldown;
+    public final ModConfigSpec.IntValue thunderboltDamage;
+    public final ModConfigSpec.IntValue relicRange;
+    public final ModConfigSpec.IntValue blessingCooldown;
+    public final ModConfigSpec.IntValue kronosHealth;
+    public final ModConfigSpec.IntValue kronosDamage;
+
     private OlympusConfig(final ModConfigSpec.Builder builder) {
+        builder.push("ascent");
+        ultimateCooldown = builder.defineInRange("ultimateCooldown", 180, 1, 3600);
+        zeusStormRadius = builder.defineInRange("zeusStormRadius", 10, 1, 64);
+        zeusStormSeconds = builder.defineInRange("zeusStormSeconds", 5, 1, 64);
+        hadesArmyCount = builder.defineInRange("hadesArmyCount", 20, 1, 64);
+        hadesArmySeconds = builder.defineInRange("hadesArmySeconds", 20, 1, 120);
+        ultimateDuration = builder.defineInRange("ultimateDuration", 12, 1, 64);
+        ultimateRadius = builder.defineInRange("ultimateRadius", 14, 1, 64);
+        ultimateDamage = builder.defineInRange("ultimateDamage", 12, 1, 64);
+        relicCooldown = builder.defineInRange("relicCooldown", 25, 1, 3600);
+        thunderboltDamage = builder.defineInRange("thunderboltDamage", 16, 1, 64);
+        relicRange = builder.defineInRange("relicRange", 32, 1, 64);
+        blessingCooldown = builder.defineInRange("blessingCooldown", 60, 1, 3600);
+        kronosHealth = builder.defineInRange("kronosHealth", 600, 1, 1024);
+        kronosDamage = builder.defineInRange("kronosDamage", 12, 1, 64);
+        builder.pop();
         builder.push("hoplites");
         hopliteHealth = builder.defineInRange("hopliteHealth", 36, 1, 1000);
         hopliteDamage = builder.defineInRange("hopliteDamage", 7, 1, 100);
@@ -226,8 +255,6 @@ public final class OlympusConfig {
         builder.push("mythology");
         synergiesEnabled = builder.define("synergiesEnabled", true);
         bloodlustSeconds = builder.defineInRange("bloodlustSeconds", 8, 1, 120);
-        vortexRadius = builder.defineInRange("vortexRadius", 6, 1, 16);
-        vortexCooldownSeconds = builder.defineInRange("vortexCooldownSeconds", 10, 1, 300);
         armySize = builder.defineInRange("armySize", 3, 1, 10);
         hermesBoost = builder.defineInRange("hermesBoost", 1.45D, 1D, 2D);
         icarusSpeed = builder.defineInRange("icarusSpeed", 1.25D, 0.2D, 2D);

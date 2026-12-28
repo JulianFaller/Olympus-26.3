@@ -57,7 +57,7 @@ public final class AresShieldItem extends ShieldItem {
 
     public static boolean tryActivateTotem(final ServerPlayer player) {
         final ItemStack shield = getHeldShield(player);
-        if (!isCharged(shield)) {
+        if (!isCharged(shield) || !dev.xylonity.olympus.common.ascent.Relics.allowed(player, shield)) {
             return false;
         }
 

@@ -114,15 +114,11 @@
       "rolls": 1,
       "entries": [
         { "type": "minecraft:item", "name": "olympus:aphrodite_lyre" },
-        { "type": "minecraft:item", "name": "olympus:bracers_of_zeus" },
         { "type": "minecraft:item", "name": "olympus:bow_of_artemis" },
-        { "type": "minecraft:item", "name": "olympus:helmet_of_hades" },
         { "type": "minecraft:item", "name": "olympus:hermes_sandals" },
         { "type": "minecraft:item", "name": "olympus:instruments_of_hephaestus" },
         { "type": "minecraft:item", "name": "olympus:persephone_cup" },
-        { "type": "minecraft:item", "name": "olympus:poppy_of_demeter" },
-        { "type": "minecraft:item", "name": "olympus:poseidon_trident" },
-        { "type": "minecraft:item", "name": "olympus:spear_of_ares" }
+        { "type": "minecraft:item", "name": "olympus:poppy_of_demeter" }
       ]
     }
   ],

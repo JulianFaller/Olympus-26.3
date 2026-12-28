@@ -1,0 +1,229 @@
+package dev.xylonity.olympus.common.ascent;
+
+import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
+import dev.xylonity.olympus.config.OlympusConfig;
+import dev.xylonity.olympus.network.payload.LightningBoltPayload;
+import dev.xylonity.olympus.registry.OlympusItems;
+import dev.xylonity.olympus.registry.OlympusDamageTypes;
+import dev.xylonity.olympus.registry.OlympusSounds;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Enemy;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import java.util.Comparator;
+import java.util.List;
+
+@EventBusSubscriber(modid = Olympus.MOD_ID)
+public final class Powers {
+    private static final OlympusConfig CONFIG = OlympusConfig.INSTANCE;
+    private static final AttributeModifier RAGE = new AttributeModifier(Olympus.of("rage"), 0.6, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+
+    private static List<Mob> enemies(ServerPlayer player, int radius) {
+        return player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(radius),
+                mob -> mob instanceof Enemy && mob.isAlive() && !mob.isAlliedTo(player) && !BidentMinionAbility.isMinion(mob)
+                        && mob.distanceToSqr(player) <= radius * radius && player.hasLineOfSight(mob));
+    }
+
+    private static void bolt(ServerPlayer player, Vec3 end, boolean sky) {
+        PacketDistributor.sendToPlayersNear(player.level(), null, end.x, end.y, end.z, 80,
+                new LightningBoltPayload(sky ? end.add(0, 40, 0) : player.getEyePosition(), end, sky));
+        if (sky) player.level().sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                end.x, end.y + 0.15, end.z, 22, 0.35, 0.24, 0.35, 0.18);
+    }
+
+    // Render strikes independently of mob spawns. Only targeted bolts deal damage,
+    // so the storm cannot start fires, transform villagers or harm other players.
+    static void stormPulse(ServerPlayer player, long elapsed) {
+        int radius = CONFIG.zeusStormRadius.get();
+        var level = player.level();
+        var random = level.getRandom();
+        double angle = Math.toRadians(player.getYRot()) + elapsed * 0.08;
+        for (int i = 0; i < 3; i++) {
+            double theta = angle + i * Math.PI * 2 / 3 + (random.nextDouble() - 0.5) * 0.45;
+            double distance = radius * Math.sqrt(0.08 + 0.92 * random.nextDouble());
+            Vec3 point = player.position().add(-Math.sin(theta) * distance, 0, Math.cos(theta) * distance);
+            var ground = level.clip(new ClipContext(point.add(0, 2, 0), point.add(0, -6, 0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, player));
+            Vec3 impact = ground.getType() == HitResult.Type.MISS ? point : ground.getLocation();
+            bolt(player, impact, true);
+            if (i == 0) level.playSound(null, impact.x, impact.y, impact.z,
+                    OlympusSounds.ZEUS_BRACERS_LIGHTNING_STRIKE.get(), SoundSource.PLAYERS, 0.85F, 0.85F + random.nextFloat() * 0.3F);
+        }
+        if (elapsed % 20 != 0) return;
+        var lightning = level.damageSources().source(OlympusDamageTypes.LIGHTNING, player);
+        for (var mob : enemies(player, radius)) {
+            bolt(player, mob.getEyePosition(), true);
+            mob.hurtServer(level, lightning, CONFIG.ultimateDamage.get());
+        }
+    }
+
+    @SubscribeEvent
+    public static void relic(PlayerInteractEvent.RightClickItem event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
+        var stack = event.getItemStack();
+        if (!stack.is(OlympusItems.ZEUS_CROWN.get()) && !stack.is(OlympusItems.THUNDERBOLT.get())) return;
+        if (!Relics.allowed(player, stack) || player.getCooldowns().isOnCooldown(stack)) return;
+        int range = CONFIG.relicRange.get();
+        if (stack.is(OlympusItems.ZEUS_CROWN.get())) {
+            for (var mob : enemies(player, range)) mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 200));
+        } else {
+            var start = player.getEyePosition();
+            var end = start.add(player.getLookAngle().scale(range));
+            var target = enemies(player, range).stream().filter(mob -> mob.getBoundingBox().inflate(0.35).clip(start, end).isPresent())
+                    .min(Comparator.comparingDouble(player::distanceToSqr));
+            if (target.isEmpty()) return;
+            bolt(player, target.get().getEyePosition(), false);
+            target.get().hurtServer(player.level(), player.damageSources().playerAttack(player), CONFIG.thunderboltDamage.get());
+        }
+        player.getCooldowns().addCooldown(stack, CONFIG.relicCooldown.get() * 20);
+    }
+
+    public static int cast(ServerPlayer player, God god, boolean ultimate) {
+        var data = Pantheon.of(player);
+        var seat = data.seat(god);
+        if (Pantheon.step(seat) < (ultimate ? 15 : 3)) {
+            player.sendSystemMessage(Component.translatable("ascent.unearned"), true);
+            return 0;
+        }
+        String key = ultimate ? "ultimate" : "gift";
+        long now = player.level().getGameTime();
+        long left = seat.getLongOr(key, 0) - now;
+        if (left > 0) {
+            player.sendSystemMessage(Component.translatable("ascent.cooldown", (left + 19) / 20), true);
+            return 0;
+        }
+        if (!ultimate) {
+            var effect = switch (god) {
+                case ZEUS -> MobEffects.SLOW_FALLING;
+                case POSEIDON -> MobEffects.NIGHT_VISION;
+                case HADES -> MobEffects.ABSORPTION;
+                case ARES -> MobEffects.RESISTANCE;
+            };
+            player.addEffect(new MobEffectInstance(effect, god == God.POSEIDON ? 800 : 240));
+        } else {
+            long until = now + CONFIG.ultimateDuration.get() * 20L;
+            switch (god) {
+                case ZEUS -> {
+                    seat.putLong("stormStart", now);
+                    seat.putLong("storm", now + CONFIG.zeusStormSeconds.get() * 20L);
+                    stormPulse(player, 0);
+                }
+                case ARES -> {
+                    seat.putLong("rage", until);
+                    seat.putLong("limit", until + CONFIG.ultimateDuration.get() * 20L);
+                }
+                case POSEIDON -> data.wave = new Tsunami(player);
+                case HADES -> {
+                    int count = CONFIG.hadesArmyCount.get();
+                    int durationTicks = CONFIG.hadesArmySeconds.get() * 20;
+                    long expiresAt = now + durationTicks;
+                    double[] radii = {2.2, 1.4, 0.7};
+                    int spawned = 0;
+                    for (int i = 0; i < count; i++) {
+                        var minion = EntityTypes.ZOMBIE.create(player.level(), EntitySpawnReason.MOB_SUMMONED);
+                        if (minion == null) continue;
+                        minion.setBaby(true);
+                        double angle = i * (Math.PI * 2.0 / count);
+                        boolean placed = false;
+                        for (double radius : radii) {
+                            double x = player.getX() + Math.cos(angle) * radius;
+                            double z = player.getZ() + Math.sin(angle) * radius;
+                            minion.setPos(x, player.getY(), z);
+                            if (player.level().noCollision(minion)) {
+                                placed = true;
+                                break;
+                            }
+                        }
+                        if (!placed) {
+                            minion.setPos(player.getX(), player.getY(), player.getZ());
+                        }
+                        minion.setCanPickUpLoot(false);
+                        minion.setCustomName(Component.translatable("ascent.guard"));
+                        minion.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, durationTicks + 40, 0, true, false));
+                        BidentMinionAbility.bindTemporary(minion, player, expiresAt);
+                        if (player.level().addFreshEntity(minion)) spawned++;
+                    }
+                    if (spawned == 0) {
+                        player.sendSystemMessage(Component.translatable("ascent.space"));
+                        return 0;
+                    }
+                }
+            }
+        }
+        seat.putLong(key, now + 20L * (ultimate ? CONFIG.ultimateCooldown.get() : CONFIG.blessingCooldown.get()));
+        data.setDirty();
+        player.sendSystemMessage(god.reward(ultimate ? 4 : 0), true);
+        return 1;
+    }
+
+    static void extendRage(ServerPlayer player, CompoundTag seat) {
+        long end = seat.getLongOr("rage", 0);
+        if (end > player.level().getGameTime()) {
+            seat.putLong("rage", Math.min(end + 40, seat.getLongOr("limit", end)));
+            Pantheon.of(player).setDirty();
+        }
+    }
+
+    @SubscribeEvent
+    public static void drain(LivingDamageEvent.Post event) {
+        if (event.getSource().getDirectEntity() instanceof ServerPlayer player && event.getEntity() instanceof Enemy
+                && !BidentMinionAbility.isMinion(event.getEntity())
+                && player.getAttribute(Attributes.ATTACK_SPEED).hasModifier(RAGE.id()) && event.getHealthDamage() > 0) {
+            player.heal(event.getHealthDamage() * 0.25F);
+        }
+    }
+
+    static void clearRage(ServerPlayer player) {
+        if (player.getAttribute(Attributes.ATTACK_SPEED).hasModifier(RAGE.id())) {
+            player.getAttribute(Attributes.ATTACK_SPEED).removeModifier(RAGE.id());
+            player.getAttribute(Attributes.ATTACK_DAMAGE).removeModifier(RAGE.id());
+        }
+    }
+
+    static void tick(ServerPlayer player, God god, CompoundTag seat) {
+        long now = player.level().getGameTime();
+        if (god == God.ARES) {
+            boolean active = seat.getLongOr("rage", 0) > now;
+            for (var type : List.of(Attributes.ATTACK_SPEED, Attributes.ATTACK_DAMAGE)) {
+                var attribute = player.getAttribute(type);
+                if (active && !attribute.hasModifier(RAGE.id())) attribute.addTransientModifier(RAGE);
+                if (!active && attribute.hasModifier(RAGE.id())) attribute.removeModifier(RAGE.id());
+            }
+        }
+        if (god == God.POSEIDON) {
+            var data = Pantheon.of(player);
+            if (data.wave != null && !data.wave.tick(player)) data.wave = null;
+        }
+        if (god == God.ZEUS && seat.getLongOr("storm", 0) > now) {
+            long elapsed = now - seat.getLongOr("stormStart", now);
+            if (elapsed > 0 && elapsed % 10 == 0) stormPulse(player, elapsed);
+        }
+        if (Pantheon.step(seat) == 15 && !seat.getBooleanOr("hidden", false) && player.tickCount % 10 == 0) {
+            var particle = switch (god) {
+                case ZEUS -> ParticleTypes.ELECTRIC_SPARK;
+                case POSEIDON -> ParticleTypes.FALLING_WATER;
+                case HADES -> ParticleTypes.SOUL;
+                case ARES -> ParticleTypes.FLAME;
+            };
+            player.level().sendParticles(particle, player.getX(), player.getY() + 1, player.getZ(), 2, 0.42, 0.6, 0.42, 0.015);
+        }
+    }
+}

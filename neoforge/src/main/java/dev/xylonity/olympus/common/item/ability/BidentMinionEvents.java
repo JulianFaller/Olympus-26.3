@@ -24,7 +24,8 @@ public final class BidentMinionEvents {
         if (deadMob instanceof CerberusEntity) return;
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         final ItemStack weapon = event.getSource().getWeaponItem();
-        if (weapon == null || !weapon.is(OlympusItems.HADES_BIDENT.get())) return;
+        if (weapon == null || !weapon.is(OlympusItems.HADES_BIDENT.get())
+                || !dev.xylonity.olympus.common.ascent.Relics.allowed(player, weapon)) return;
         BidentMinionAbility.recordKill(player, deadMob);
     }
 

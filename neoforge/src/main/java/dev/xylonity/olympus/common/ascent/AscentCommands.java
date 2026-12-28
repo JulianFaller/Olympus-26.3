@@ -1,0 +1,147 @@
+package dev.xylonity.olympus.common.ascent;
+
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import dev.xylonity.olympus.Olympus;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import static net.minecraft.commands.Commands.argument;
+import static net.minecraft.commands.Commands.literal;
+
+@EventBusSubscriber(modid = Olympus.MOD_ID)
+public final class AscentCommands {
+    static int open(ServerPlayer player) {
+        var data = Pantheon.of(player);
+        var state = new CompoundTag();
+        for (God god : God.values()) state.putString(god.id(), data.seat(god).getStringOr("name", ""));
+        var god = data.god(player.getUUID());
+        state.putBoolean("full", data.full());
+        if (god != null) {
+            var seat = data.seat(god);
+            state.putString("god", god.name());
+            int step = Pantheon.step(seat);
+            state.putInt("step", step);
+            if (step < 15 && god.trials.get(step).total() > 1) state.putInt("progress", seat.getIntOr("progress", 0));
+            state.putBoolean("hidden", seat.getBooleanOr("hidden", false));
+            state.putBoolean("won", data.finale().getBooleanOr("won", false));
+        }
+        PacketDistributor.sendToPlayer(player, new AscentView(state));
+        return 1;
+    }
+
+    private static int claim(ServerPlayer player, God god) {
+        boolean success = Pantheon.of(player).claim(god, player.getUUID(), player.getPlainTextName());
+        if (!success) player.sendSystemMessage(Component.translatable("ascent.taken"));
+        open(player);
+        if (success) {
+            for (var online : player.level().getServer().getPlayerList().getPlayers()) {
+                if (Pantheon.of(online).god(online.getUUID()) == null) open(online);
+            }
+        }
+        return success ? 1 : 0;
+    }
+
+    @SubscribeEvent
+    public static void register(RegisterCommandsEvent event) {
+        var root = literal("olympus").executes(c -> open(c.getSource().getPlayerOrException()));
+        var choose = literal("choose");
+        var admin = literal("god").requires(Commands.hasPermission(Commands.LEVEL_ADMINS));
+        var release = literal("release");
+        var assign = argument("player", EntityArgument.player());
+        for (God god : God.values()) {
+            choose.then(literal(god.id()).executes(c -> claim(c.getSource().getPlayerOrException(), god)));
+            assign.then(literal(god.id()).executes(c -> claim(EntityArgument.getPlayer(c, "player"), god)));
+            release.then(literal(god.id()).executes(c -> {
+                var server = c.getSource().getServer();
+                var data = Pantheon.get(server);
+                for (var player : server.getPlayerList().getPlayers()) {
+                    if (data.god(player.getUUID()) != god) continue;
+                    data.release(god);
+                    player.refreshTabListName();
+                    return open(player);
+                }
+                data.release(god);
+                return 1;
+            }));
+        }
+        admin.then(release).then(literal("assign").then(assign));
+        admin.then(literal("list").executes(c -> {
+            var data = Pantheon.get(c.getSource().getServer());
+            for (God god : God.values()) c.getSource().sendSuccess(() -> god.label().copy().append(" · " + data.seat(god).getStringOr("name", "—")), false);
+            return 1;
+        }));
+        admin.then(literal("reset").then(argument("player", EntityArgument.player()).executes(c -> {
+            var player = EntityArgument.getPlayer(c, "player");
+            var data = Pantheon.of(player);
+            var god = data.god(player.getUUID());
+            if (god == null) return 0;
+            data.release(god);
+            player.refreshTabListName();
+            return open(player);
+        })));
+        var quest = literal("quest").requires(Commands.hasPermission(Commands.LEVEL_ADMINS));
+        for (String action : new String[]{"reset", "complete"}) {
+            quest.then(literal(action).then(argument("player", EntityArgument.player()).executes(c -> {
+                var player = EntityArgument.getPlayer(c, "player");
+                var data = Pantheon.of(player);
+                var god = data.god(player.getUUID());
+                if (god == null) return 0;
+                if (action.equals("reset")) {
+                    data.reset(god);
+                    player.refreshTabListName();
+                }
+                else Trials.advance(player, true);
+                return open(player);
+            })));
+        }
+        root.then(admin).then(quest).then(choose);
+        root.then(literal("offer").then(argument("step", IntegerArgumentType.integer(0, 14)).executes(c -> {
+            var player = c.getSource().getPlayerOrException();
+            Trials.offer(player, IntegerArgumentType.getInteger(c, "step"));
+            return open(player);
+        })));
+        root.then(literal("recall").then(argument("slot", IntegerArgumentType.integer(1, 3)).executes(c -> {
+            var player = c.getSource().getPlayerOrException();
+            var god = Pantheon.of(player).god(player.getUUID());
+            if (god == null || !player.isAlive() || player.isSpectator() || !player.getMainHandItem().is(net.minecraft.world.item.Items.LODESTONE)) {
+                player.sendSystemMessage(Component.translatable("ascent.altar"));
+                return 0;
+            }
+            int index = IntegerArgumentType.getInteger(c, "slot") - 1;
+            if (index >= god.relics.size()) {
+                player.sendSystemMessage(Component.translatable("ascent.recall_limit", god.relics.size()));
+                return 0;
+            }
+            Relics.issue(player, god, index);
+            return 1;
+        })));
+        root.then(literal("kronos")
+                .executes(c -> Kronos.summon(c.getSource().getPlayerOrException(), false))
+                .then(literal("confirm").executes(c -> Kronos.summon(c.getSource().getPlayerOrException(), true))));
+        for (String action : new String[]{"gift", "ultimate", "aura"}) {
+            root.then(literal(action).executes(c -> {
+                var player = c.getSource().getPlayerOrException();
+                var data = Pantheon.of(player);
+                var god = data.god(player.getUUID());
+                if (god == null || !player.isAlive() || player.isSpectator()) return 0;
+                var seat = data.seat(god);
+                if (action.equals("aura")) {
+                    seat.putBoolean("hidden", !seat.getBooleanOr("hidden", false));
+                    data.setDirty();
+                    player.refreshDisplayName();
+                    player.refreshTabListName();
+                    return open(player);
+                }
+                return Powers.cast(player, god, action.equals("ultimate"));
+            }));
+        }
+        event.getDispatcher().register(root);
+    }
+}

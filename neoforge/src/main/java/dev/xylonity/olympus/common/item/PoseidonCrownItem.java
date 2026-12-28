@@ -43,7 +43,8 @@ public final class PoseidonCrownItem extends Item implements ICurioItem {
 
     @Override
     public boolean canEquipFromUse(final SlotContext slotContext, final ItemStack stack) {
-        return canEquip(slotContext, stack) && CuriosApi.getCuriosInventory(slotContext.entity())
+        return dev.xylonity.olympus.common.ascent.Relics.allowed(slotContext.entity(), stack)
+                && canEquip(slotContext, stack) && CuriosApi.getCuriosInventory(slotContext.entity())
                 .flatMap(handler -> handler.getStacksHandler(slotContext.identifier()))
                 .map(handler -> handler.getStacks().getStackInSlot(slotContext.index()).isEmpty())
                 .orElse(false);
@@ -86,7 +87,8 @@ public final class PoseidonCrownItem extends Item implements ICurioItem {
 
     public static boolean isEquipped(final LivingEntity entity) {
         return CuriosApi.getCuriosInventory(entity)
-                .map(handler -> handler.isEquipped(OlympusItems.POSEIDON_CROWN.get()))
+                .flatMap(handler -> handler.findFirstCurio(OlympusItems.POSEIDON_CROWN.get()))
+                .map(slot -> dev.xylonity.olympus.common.ascent.Relics.allowed(entity, slot.stack()))
                 .orElse(false);
     }
 

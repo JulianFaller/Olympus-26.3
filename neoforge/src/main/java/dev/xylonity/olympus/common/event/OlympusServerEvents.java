@@ -254,6 +254,7 @@ public final class OlympusServerEvents {
         // Ares' shield never loses durability from ordinary blocking.
         event.setShieldDamage(0);
         if (event.getBlockedDamage() > 0.0F) {
+            dev.xylonity.olympus.common.ascent.Trials.count(player, "block", "hit");
             final int strengthTicks = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.aresShieldStrengthSeconds.get());
             if (strengthTicks > 0) {
                 player.addEffect(new MobEffectInstance(

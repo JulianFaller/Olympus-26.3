@@ -3,6 +3,8 @@ package dev.xylonity.olympus.test;
 import com.google.gson.GsonBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.ascent.God;
+import dev.xylonity.olympus.common.ascent.Pantheon;
 import dev.xylonity.olympus.client.OlympusClientEvents;
 import dev.xylonity.olympus.client.item.model.IcarusWingsModel;
 import dev.xylonity.olympus.client.util.IcarusFlight;
@@ -49,6 +51,8 @@ public final class OlympusClientTests {
     private static int ticks;
     private static int worldTicks;
     private static volatile int headTargetId;
+    private static volatile int nearStormTarget;
+    private static volatile int farStormTarget;
     private static int frames;
     private static int itemIndex;
     private static boolean finished;
@@ -72,6 +76,7 @@ public final class OlympusClientTests {
         if (client.level == null || client.player == null || client.getSingleplayerServer() == null) return;
         worldTicks++;
         if (worldTicks == 10) {
+            checkOlympusKeys(client);
             check(client.getShaderManager().isPostEffectValid(STUN, LevelTargetBundle.MAIN_TARGETS), "Lightning post-effect definition loaded");
             check(client.getShaderManager().getPostChain(STUN, LevelTargetBundle.MAIN_TARGETS) != null, "Lightning post-effect compiled");
             for (var entry : OlympusItems.ITEMS.getEntries()) {
@@ -91,6 +96,53 @@ public final class OlympusClientTests {
                 player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
             });
         }
+        if (worldTicks == 85) {
+            check(client.gui.screen() instanceof dev.xylonity.olympus.client.AscentScreen
+                    && !client.gui.screen().shouldCloseOnEsc(), "Mandatory god choice");
+            var curios = CuriosApi.getCuriosInventory(client.player).orElseThrow();
+            check(!curios.isEquipped(OlympusItems.HELMET_OF_HADES.get())
+                    && !curios.isEquipped(OlympusItems.BRACERS_OF_ZEUS.get()), "Unbound curios safely unequipped");
+            pressJournalButton(client, "ascent.guide");
+            client.gui.screen().onClose();
+            check(!client.gui.screen().shouldCloseOnEsc(), "Ability preview preserves mandatory choice");
+            client.player.connection.sendCommand("olympus choose hades");
+        }
+        if (worldTicks == 110) {
+            for (var option : dev.xylonity.olympus.common.ascent.God.values()) {
+                for (int chapter = 0; chapter < 5; chapter++) {
+                    var text = dev.xylonity.olympus.client.AscentScreen.guideDescription(option, chapter);
+                    int lines = client.font.split(text, 254).size();
+                    check(!text.getString().contains("ascent.guide.") && !text.getString().contains("%s")
+                            && lines > 0 && lines <= (chapter == 0 || chapter == 4 ? 4 : 5),
+                            "Ability description fits " + option + " chapter " + (chapter + 1));
+                }
+            }
+            pressJournalButton(client, "ascent.guide");
+            pressJournalButton(client, "ascent.zeus");
+            pressJournalButton(client, "ascent.guide.ultimate");
+        }
+        if (worldTicks == 117) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "journal.png",
+                    client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
+            client.gui.screen().onClose();
+        }
+        if (worldTicks == 120) {
+            check(client.gui.screen() instanceof dev.xylonity.olympus.client.AscentScreen
+                    && client.gui.screen().shouldCloseOnEsc(), "Quest journal after choosing Hades");
+            client.gui.screen().onClose();
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                for (int i = 0; i < 9; i++) dev.xylonity.olympus.common.ascent.Trials.advance(player, true);
+                for (var stack : player.getInventory().getNonEquipmentItems()) {
+                    if (stack.is(OlympusItems.HELMET_OF_HADES.get()) && dev.xylonity.olympus.common.ascent.Relics.allowed(player, stack)) {
+                        var helmet = stack.split(1);
+                        helmet.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+                        CuriosApi.getCuriosInventory(player).orElseThrow().setEquippedCurio("head", 0, helmet);
+                        break;
+                    }
+                }
+            });
+        }
         if (worldTicks == 150) {
             var area = client.player.getBoundingBox().inflate(16);
             for (var type : List.of(OlympusEntities.CURSED_HOPLITE.get(), OlympusEntities.HOPLITE_CAPTAIN.get(),
@@ -102,6 +154,42 @@ public final class OlympusClientTests {
                     "Medusa reached the client");
             check(!client.level.getEntitiesOfClass(dev.xylonity.olympus.common.entity.GorgonSnakeEntity.class, area).isEmpty(),
                     "Gorgon snake reached the client");
+        }
+        if (worldTicks == 170) {
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                var warning = new net.minecraft.nbt.CompoundTag();
+                warning.putInt("kronosWarning", 2);
+                PacketDistributor.sendToPlayer(player, new dev.xylonity.olympus.common.ascent.AscentView(warning));
+            });
+        }
+        if (worldTicks == 185) {
+            check(client.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen, "Small party warning");
+            client.gui.setScreen(null);
+        }
+        if (worldTicks == 195 || worldTicks == 235) {
+            boolean sideView = worldTicks == 235;
+            if (!sideView) {
+                client.gui.hud.toggle();
+                client.options.cloudStatus().set(net.minecraft.client.CloudStatus.OFF);
+            }
+            client.player.setYRot(180);
+            client.player.setXRot(0);
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                PacketDistributor.sendToPlayer(player, new dev.xylonity.olympus.network.payload.TsunamiPayload(
+                        sideView ? player.position().add(6, 0, -3.5) : player.position(),
+                        sideView ? new Vec3(-0.8, 0, -0.6) : new Vec3(0, 0, -1), 14));
+            });
+        }
+        if (worldTicks == 211 || worldTicks == 251) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, worldTicks == 211 ? "tsunami.png" : "tsunami-side.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 275) {
+            client.gui.hud.toggle();
+            client.options.cloudStatus().set(net.minecraft.client.CloudStatus.FANCY);
+            client.player.setYRot(0);
         }
         if (worldTicks == 280) {
             checkIcarusPoses();
@@ -199,10 +287,85 @@ public final class OlympusClientTests {
         if (worldTicks == 580) {
             client.options.keyUse.setDown(false);
             check(client.level.getEntity(headTargetId).hasData(OlympusAttachments.PETRIFIED), "Aegis petrified the attacker");
-            CHECKS.add("Entity renderers, custom particle groups, Curios glow/glint, and all five payload handlers exercised");
+            client.player.setYRot(0);
+            client.player.setXRot(-5);
+            client.gui.hud.toggle();
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                player.level().getEntity(headTargetId).discard();
+                var data = Pantheon.of(player);
+                data.release(God.HADES);
+                data.claim(God.ZEUS, player.getUUID(), player.getPlainTextName());
+                data.seat(God.ZEUS).putInt("step", 15);
+                player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                player.setGameMode(GameType.CREATIVE);
+            });
+        }
+        if (worldTicks == 590) {
+            client.player.connection.sendCommand("olympus gift");
+            client.player.connection.sendCommand("olympus ultimate");
+        }
+        if (worldTicks == 592 || worldTicks == 604 || worldTicks == 612) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "zeus-" + worldTicks + ".png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 620) {
+            check(client.player.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING), "Zeus blessing slows falls");
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                nearStormTarget = stormTarget(player, 5);
+                farStormTarget = stormTarget(player, 10.5);
+            });
+        }
+        if (worldTicks == 710) {
+            client.gui.hud.toggle();
+            var near = (net.minecraft.world.entity.Mob) client.level.getEntity(nearStormTarget);
+            var far = (net.minecraft.world.entity.Mob) client.level.getEntity(farStormTarget);
+            check(near != null && near.getHealth() == 64, "Three remaining Zeus strikes after entering the storm");
+            check(far != null && far.getHealth() == 100, "Zeus storm respects ten-block radius");
+            CHECKS.add("Entity renderers, custom particle groups, Curios glow/glint and payload handlers exercised");
             writeReport(true, "");
             finished = true;
             client.stop();
+        }
+    }
+
+    private static int stormTarget(net.minecraft.server.level.ServerPlayer player, double distance) {
+        var mob = net.minecraft.world.entity.EntityTypes.HUSK.create(player.level(), EntitySpawnReason.COMMAND);
+        mob.setPos(player.position().add(0, 0, distance));
+        mob.setNoGravity(true);
+        mob.setNoAi(true);
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR).setBaseValue(0);
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        mob.setHealth(100);
+        player.level().addFreshEntity(mob);
+        return mob.getId();
+    }
+
+    private static void checkOlympusKeys(Minecraft client) {
+        var defaults = java.util.Map.of("journal", "j", "gift", "g", "ultimate", "v");
+        for (String action : defaults.keySet()) {
+            var matches = java.util.Arrays.stream(client.options.keyMappings)
+                    .filter(key -> key.getName().equals("key.olympus." + action)).toList();
+            check(matches.size() == 1, "Registered one key for " + action);
+            var key = matches.getFirst();
+            check(key.getCategory().id().equals(Olympus.of("ascent"))
+                    && key.getCategory().label().getString().equals("Olympus"), "Olympus category for " + action);
+            var original = key.getKey();
+            check(key.saveString().equals("key.keyboard." + defaults.get(action)), "Default key for " + action);
+            var replacement = client.options.keyJump.getDefaultKey();
+            try {
+                key.setKey(replacement);
+                net.minecraft.client.KeyMapping.resetMapping();
+                check(key.getTranslatedKeyMessage().getString().equals(replacement.getDisplayName().getString()),
+                        "Remapped key label for " + action);
+            } finally {
+                key.setKey(original);
+                net.minecraft.client.KeyMapping.resetMapping();
+            }
         }
     }
 
@@ -252,6 +415,8 @@ public final class OlympusClientTests {
         var player = server.getPlayerList().getPlayer(client.player.getUUID());
         var level = player.level();
         player.setGameMode(GameType.CREATIVE);
+        // The disposable world copy may still contain this test player's previous rewards.
+        player.getInventory().clearContent();
         player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(OlympusItems.ICARUS_WINGS.get()));
         // Keep the rendering fixtures clear of terrain and previously generated test structures.
         BlockPos origin = new BlockPos(player.getBlockX(), 160, player.getBlockZ());
@@ -303,6 +468,17 @@ public final class OlympusClientTests {
             level.sendParticles(options, player.getX(), player.getY() + 1, player.getZ() + 3, 3, 0.2, 0.2, 0.2, 0.01);
         }
         sceneReady = true;
+    }
+
+    private static void pressJournalButton(net.minecraft.client.Minecraft client, String key) {
+        var label = net.minecraft.network.chat.Component.translatable(key);
+        for (var child : client.gui.screen().children()) {
+            if (child instanceof net.minecraft.client.gui.components.Button button && button.active && button.getMessage().equals(label)) {
+                button.onPress(null);
+                return;
+            }
+        }
+        throw new AssertionError("Missing journal button " + key);
     }
 
     private static void check(boolean condition, String message) {

@@ -11,6 +11,6 @@ authors = "Olympus contributors"
 [[dependencies.olympus_tests]]
 modId = "olympus"
 type = "required"
-versionRange = "[2.0.0,)"
+versionRange = "[2.1.0,)"
 ordering = "AFTER"
 side = "BOTH"

@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.ascent.Kronos;
 import dev.xylonity.olympus.common.entity.CursedHopliteEntity;
 import dev.xylonity.olympus.common.entity.HopliteCaptainEntity;
 import dev.xylonity.olympus.common.entity.HydraEntity;
@@ -31,6 +32,8 @@ public final class OlympusEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<CerberusEntity>> CERBERUS = ENTITIES.registerEntityType(
             "cerberus", CerberusEntity::new, MobCategory.CREATURE, builder -> builder.sized(1.2F, 1.4F).clientTrackingRange(10));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<Kronos>> KRONOS = ENTITIES.registerEntityType(
+            "kronos", Kronos::new, MobCategory.MONSTER, builder -> builder.sized(0.7F, 2.4F).fireImmune().clientTrackingRange(12));
     public static final DeferredHolder<EntityType<?>, EntityType<MinotaurEntity>> MINOTAUR = ENTITIES.registerEntityType(
             "minotaur", MinotaurEntity::new, MobCategory.MONSTER, builder -> builder.sized(1.6F, 2.85F).clientTrackingRange(10));
     public static final DeferredHolder<EntityType<?>, EntityType<PegasusEntity>> PEGASUS = ENTITIES.registerEntityType(
@@ -60,6 +63,7 @@ public final class OlympusEntities {
         event.put(SIREN.get(), SirenEntity.attributes().build());
         event.put(MEDUSA.get(), MedusaEntity.attributes().build());
         event.put(GORGON_SNAKE.get(), GorgonSnakeEntity.attributes().build());
+        event.put(KRONOS.get(), Kronos.createAttributes().build());
         event.put(MINOTAUR.get(), MinotaurEntity.attributes().build());
         event.put(PEGASUS.get(), PegasusEntity.createBaseHorseAttributes().build());
         event.put(CERBERUS.get(), Wolf.createAttributes().build());

@@ -109,7 +109,7 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
     public static void chargeSpecialAbilityForKill(final ServerPlayer player, final DamageSource damageSource) {
         // On entity kill, checks if the spear was the reason
         final ItemStack spear = findSpearUsedForKill(player, damageSource);
-        if (!spear.isEmpty()) {
+        if (!spear.isEmpty() && dev.xylonity.olympus.common.ascent.Relics.allowed(player, spear)) {
             setSpecialAbilityCharged(spear, player, true);
         }
 
@@ -286,7 +286,7 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
     private static ItemStack findUsableHeldSpear(final ServerPlayer player) {
         for (final InteractionHand hand : InteractionHand.values()) {
             final ItemStack stack = player.getItemInHand(hand);
-            if (stack.is(OlympusItems.SPEAR_OF_ARES.get()) && isSpecialAbilityCharged(stack) && isSpecialAbilityReady(stack, player.level())) {
+            if (stack.is(OlympusItems.SPEAR_OF_ARES.get()) && dev.xylonity.olympus.common.ascent.Relics.allowed(player, stack) && isSpecialAbilityCharged(stack) && isSpecialAbilityReady(stack, player.level())) {
                 return stack;
             }
 

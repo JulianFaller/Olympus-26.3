@@ -1,0 +1,176 @@
+package dev.xylonity.olympus.common.ascent;
+
+import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
+import dev.xylonity.olympus.registry.OlympusItems;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.common.util.FakePlayer;
+
+@EventBusSubscriber(modid = Olympus.MOD_ID)
+public final class Trials {
+    @SubscribeEvent
+    public static void tick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer || !player.isAlive()) return;
+        var data = Pantheon.of(player);
+        God god = data.god(player.getUUID());
+        if (god != God.ARES) Powers.clearRage(player);
+        if (god == null) {
+            if (!data.full() && (player.tickCount == 10 || player.tickCount % 60 == 0)) AscentCommands.open(player);
+            return;
+        }
+        var seat = data.seat(god);
+        int step = Pantheon.step(seat);
+        if (player.isSpectator()) return;
+        Powers.tick(player, god, seat);
+        if (step >= 15 || player.tickCount % 10 != 0) return;
+        God.Trial trial = god.trials.get(step);
+        boolean overworld = player.level().dimension() == Level.OVERWORLD;
+        boolean reached = switch (trial.kind()) {
+            case "height" -> overworld && player.getY() >= Integer.parseInt(trial.target());
+            case "depth" -> overworld && player.getY() <= Integer.parseInt(trial.target());
+            case "water" -> overworld && player.isUnderWater() && player.getY() <= 40;
+            case "explore" -> {
+                var level = player.level();
+                var structures = level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+                var manager = level.structureManager();
+                var pos = player.blockPosition();
+                var shipwreck = structures.getValue(BuiltinStructures.SHIPWRECK);
+                var beached = structures.getValue(BuiltinStructures.SHIPWRECK_BEACHED);
+                yield overworld && ((shipwreck != null && manager.getStructureAt(pos, shipwreck).isValid())
+                        || (beached != null && manager.getStructureAt(pos, beached).isValid()));
+            }
+            case "visit" -> player.level().dimension() == Level.NETHER;
+            default -> false;
+        };
+        if (reached) advance(player, false);
+    }
+
+    @SubscribeEvent
+    public static void title(PlayerEvent.TabListNameFormat event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var data = Pantheon.of(player);
+        var god = data.god(player.getUUID());
+        if (god != null && Pantheon.step(data.seat(god)) == 15 && !data.seat(god).getBooleanOr("hidden", false)) {
+            event.setDisplayName(god.label().copy().withStyle(net.minecraft.ChatFormatting.GOLD)
+                    .append(Component.literal(" · " + player.getPlainTextName()).withStyle(net.minecraft.ChatFormatting.WHITE)));
+        }
+    }
+
+    @SubscribeEvent
+    public static void craft(PlayerEvent.ItemCraftedEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) count(player, "craft", id(event.getCrafting()));
+    }
+
+    private static String id(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void kill(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof Mob mob) || BidentMinionAbility.isMinion(mob)
+                || !(event.getSource().getEntity() instanceof ServerPlayer player)) return;
+        var data = Pantheon.of(player);
+        var god = data.god(player.getUUID());
+        if (god == null) return;
+        var seat = data.seat(god);
+        int step = Pantheon.step(seat);
+        if (mob instanceof Enemy && god == God.ARES) Powers.extendRage(player, seat);
+        if (step >= 15) return;
+        var weapon = event.getSource().getWeaponItem();
+        switch (god.trials.get(step).kind()) {
+            case "kill" -> count(player, "kill", BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString());
+            case "melee" -> {
+                if (mob instanceof Enemy && event.getSource().getDirectEntity() == player) count(player, "melee", "monster");
+            }
+            case "spear", "bident" -> {
+                if (!(mob instanceof Enemy) || weapon == null || !Relics.allowed(player, weapon)) return;
+                if (weapon.is(OlympusItems.SPEAR_OF_ARES.get())) count(player, "spear", "monster");
+                else if (weapon.is(OlympusItems.HADES_BIDENT.get())) count(player, "bident", "monster");
+            }
+        }
+    }
+
+    public static void count(ServerPlayer player, String kind, String target) {
+        var data = Pantheon.of(player);
+        var god = data.god(player.getUUID());
+        if (god == null || player.isSpectator()) return;
+        int step = Pantheon.step(data.seat(god));
+        if (step >= 15) return;
+        var trial = god.trials.get(step);
+        if (trial.kind().equals(kind) && trial.target().equals(target.replaceFirst("^minecraft:", ""))) advance(player, false);
+    }
+
+    static void offer(ServerPlayer player, int expectedStep) {
+        var data = Pantheon.of(player);
+        var god = data.god(player.getUUID());
+        if (god == null || player.isSpectator() || !player.isAlive()) return;
+        int step = Pantheon.step(data.seat(god));
+        if (step >= 15 || step != expectedStep) return;
+        var trial = god.trials.get(step);
+        var stack = player.getMainHandItem();
+        if (!trial.kind().equals("offer")) return;
+        if (stack.getCount() < trial.total() || !id(stack).replaceFirst("^minecraft:", "").equals(trial.target())) {
+            player.sendSystemMessage(Component.translatable("ascent.hand"));
+            return;
+        }
+        stack.shrink(trial.total());
+        advance(player, true);
+    }
+
+    public static void advance(ServerPlayer player, boolean finish) {
+        var data = Pantheon.of(player);
+        var god = data.god(player.getUUID());
+        if (god == null) return;
+        var seat = data.seat(god);
+        int step = Pantheon.step(seat);
+        if (step >= 15) return;
+        var trial = god.trials.get(step);
+        int progress = seat.getIntOr("progress", 0) + 1;
+        data.setDirty();
+        if (!finish && progress < trial.total()) {
+            seat.putInt("progress", progress);
+            player.sendSystemMessage(Component.translatable("ascent.progress", progress, trial.total()), true);
+            return;
+        }
+        seat.putInt("progress", 0);
+        seat.putInt("step", ++step);
+        var level = player.level();
+        level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6F, 1);
+        if (step % 3 == 0) {
+            if (god == God.POSEIDON && step == 12) {
+                var heart = new ItemStack(Items.HEART_OF_THE_SEA);
+                if (!player.addItem(heart)) player.spawnAtLocation(level, heart);
+            } else if (step >= 6 && step <= 12) {
+                Relics.issue(player, god, step / 3 - 2);
+            }
+            player.sendSystemMessage(Component.translatable("ascent.reward", god.reward(step / 3 - 1)));
+        }
+        if (step == 15) {
+            level.getServer().getPlayerList().broadcastSystemMessage(Component.translatable("ascent.ascend", player.getName(), god.label()), false);
+            level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, player.getX(), player.getY() + 1, player.getZ(), 120, 1, 2, 1, 0.3);
+            level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 2, 1);
+            player.refreshDisplayName();
+            player.refreshTabListName();
+        } else {
+            player.sendSystemMessage(Component.translatable("ascent.next", Component.translatable("ascent." + god.id() + "." + step)));
+        }
+    }
+}

@@ -29,6 +29,8 @@ import dev.xylonity.olympus.client.particle.HarpyMagicParticle;
 import dev.xylonity.olympus.client.particle.HarpyFeatherParticle;
 import dev.xylonity.olympus.client.particle.LightningBoltParticle;
 import dev.xylonity.olympus.client.particle.LightningParticleGroup;
+import dev.xylonity.olympus.client.particle.TsunamiParticle;
+import dev.xylonity.olympus.network.payload.TsunamiPayload;
 import dev.xylonity.olympus.client.particle.LightningSparksParticle;
 import dev.xylonity.olympus.client.particle.LyreNoteParticle;
 import dev.xylonity.olympus.client.particle.PoppyGrowthParticle;
@@ -112,6 +114,15 @@ public final class OlympusClientEvents {
         if (event.getEntity() == null) return;
         var stack = event.getItemStack();
         var tips = event.getToolTip();
+        if (stack.is(OlympusItems.ZEUS_CROWN.get()) || stack.is(OlympusItems.THUNDERBOLT.get())) {
+            var config = OlympusConfig.INSTANCE;
+            if (stack.is(OlympusItems.THUNDERBOLT.get())) {
+                tips.add(Component.translatable("ascent.thunderbolt.tip", config.thunderboltDamage.get(), config.relicRange.get()));
+            } else {
+                tips.add(Component.translatable("ascent.zeus_crown.tip", config.relicRange.get()));
+            }
+            tips.add(Component.translatable("ascent.relic.tip", config.relicCooldown.get()));
+        }
         if (stack.is(OlympusItems.AEGIS_SHIELD.get())) {
             var config = OlympusConfig.INSTANCE;
             tips.add(Component.translatable("olympus.aegis.tip", config.aegisPetrifyTicks.get() / 20.0, config.aegisCooldownSeconds.get()));
@@ -131,8 +142,6 @@ public final class OlympusClientEvents {
         if (!OlympusConfig.INSTANCE.synergiesEnabled.get()) return;
         if (stack.is(OlympusItems.SPEAR_OF_ARES.get())) {
             tips.add(Component.translatable("olympus.set.ares"));
-        } else if (stack.is(OlympusItems.POSEIDON_TRIDENT.get())) {
-            tips.add(Component.translatable("olympus.set.poseidon"));
         } else if (stack.is(OlympusItems.HADES_BIDENT.get())) {
             tips.add(Component.translatable("olympus.set.hades"));
         } else if (stack.is(OlympusItems.ICARUS_WINGS.get())) {
@@ -179,6 +188,7 @@ public final class OlympusClientEvents {
                 new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("medusa"))));
         event.registerEntityRenderer(OlympusEntities.GORGON_SNAKE.get(), context ->
                 new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("gorgon_snake"))));
+        event.registerEntityRenderer(OlympusEntities.KRONOS.get(), net.minecraft.client.renderer.entity.WitherSkeletonRenderer::new);
         event.registerEntityRenderer(OlympusEntities.MINOTAUR.get(), context ->
                 new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("minotaur"))));
         event.registerEntityRenderer(OlympusEntities.PEGASUS.get(), context ->
@@ -231,6 +241,7 @@ public final class OlympusClientEvents {
 
     @SubscribeEvent
     public static void registerParticleGroups(final RegisterParticleGroupsEvent event) {
+        event.register(TsunamiParticle.TYPE, TsunamiParticle.Group::new);
         event.register(LightningParticleGroup.TYPE, LightningParticleGroup::new);
         event.register(SoulTrailParticleGroup.TYPE, SoulTrailParticleGroup::new);
         event.register(HarpyProjectileTrailParticleGroup.TYPE, HarpyProjectileTrailParticleGroup::new);
@@ -286,9 +297,15 @@ public final class OlympusClientEvents {
 
     @SubscribeEvent
     public static void registerClientPayloadHandlers(final RegisterClientPayloadHandlersEvent event) {
+        event.register(dev.xylonity.olympus.common.ascent.AscentView.TYPE, (payload, context) ->
+                context.enqueueWork(() -> AscentScreen.show(payload.state())));
         event.register(CameraShakePayload.TYPE, (payload, _) ->
                 CameraShake.trigger(payload.origin(), payload.radius(), payload.strength(), payload.duration())
         );
+        event.register(TsunamiPayload.TYPE, (payload, _) -> {
+            var client = Minecraft.getInstance();
+            if (client.level != null) client.particleEngine.add(new TsunamiParticle(client.level, payload));
+        });
         event.register(LightningBoltPayload.TYPE, (payload, _) -> {
             final Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level != null) {
