@@ -9,6 +9,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.WorldGenerationContext;
 import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -62,8 +63,9 @@ public final class CelestialParthenonStructure extends Structure {
         final ChunkPos chunkPos = context.chunkPos();
         final int x = chunkPos.getMiddleBlockX();
         final int z = chunkPos.getMiddleBlockZ();
+        final int surfaceY = context.chunkGenerator().getFirstOccupiedHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, context.heightAccessor(), context.randomState());
 
-        final Holder<Biome> surfaceBiome = context.biomeSource().createUncachedResolver(context.randomState()).getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(context.chunkGenerator().getSeaLevel()), QuartPos.fromBlock(z));
+        final Holder<Biome> surfaceBiome = context.biomeResolver().getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(surfaceY), QuartPos.fromBlock(z));
         return context.validBiome().test(surfaceBiome) ? this.findGenerationPoint(context) : Optional.empty();
     }
 

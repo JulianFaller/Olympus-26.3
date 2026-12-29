@@ -55,7 +55,7 @@ public final class TridentSplashParticle extends SingleQuadParticle {
     @Override
     protected int getLightCoords(float a) {
         // Prevents the black overlay if inside a block
-        return level.getBlockState(new BlockPos((int) getPos().x, (int) getPos().y, (int) getPos().z)).isAir() ? super.getLightCoords(a) : LightCoordsUtil.FULL_SKY;
+        return level.getBlockState(BlockPos.containing(getPos())).isAir() ? super.getLightCoords(a) : LightCoordsUtil.FULL_SKY;
     }
 
     private void updateSprite() {

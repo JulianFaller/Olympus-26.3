@@ -2,6 +2,7 @@ package dev.xylonity.olympus.common.block;
 
 import dev.xylonity.olympus.common.block.entity.PoppyOfDemeterBlockEntity;
 import dev.xylonity.olympus.config.OlympusConfig;
+import dev.xylonity.olympus.registry.OlympusBlockEntities;
 import dev.xylonity.olympus.registry.OlympusParticles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,16 +14,18 @@ import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.FlowerBlock;
+import net.minecraft.world.level.block.GrassBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public final class PoppyOfDemeterBlock extends FlowerBlock implements EntityBlock {
+
+    private static final int CYCLE_STEP_TICKS = 4;
 
     public PoppyOfDemeterBlock(final BlockBehaviour.Properties properties) {
         super(SuspiciousStewEffects.EMPTY, properties);
@@ -34,22 +37,25 @@ public final class PoppyOfDemeterBlock extends FlowerBlock implements EntityBloc
     }
 
     @Override
-    protected void onPlace(final BlockState state, final Level level, final BlockPos pos, final BlockState oldState, final boolean movedByPiston) {
-        super.onPlace(state, level, pos, oldState, movedByPiston);
-
-        if (!level.isClientSide() && !oldState.is(this)) {
-            level.scheduleTick(pos, this, 1);
-        }
-
+    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(final Level level, final BlockState state, final BlockEntityType<T> type) {
+        return level.isClientSide() ? null : createTickerHelper(type, OlympusBlockEntities.POPPY_OF_DEMETER.get(),
+                (tickerLevel, pos, tickerState, poppy) -> serverTick((ServerLevel) tickerLevel, pos, poppy));
     }
 
-    @Override
-    protected void tick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
-        if (level.getBlockEntity(pos) instanceof PoppyOfDemeterBlockEntity poppy) {
-            updateBlockCycle(level, pos, random, poppy);
+    @SuppressWarnings("unchecked")
+    private static <E extends BlockEntity, A extends BlockEntity> @Nullable BlockEntityTicker<A> createTickerHelper(
+            final BlockEntityType<A> givenType,
+            final BlockEntityType<E> expectedType,
+            final BlockEntityTicker<? super E> ticker) {
+        return expectedType == givenType ? (BlockEntityTicker<A>) ticker : null;
+    }
+
+    private static void serverTick(final ServerLevel level, final BlockPos pos, final PoppyOfDemeterBlockEntity poppy) {
+        if (!poppy.shouldRunCycleTick()) {
+            return;
         }
 
-        level.scheduleTick(pos, this, 4);
+        updateBlockCycle(level, pos, level.getRandom(), poppy);
     }
 
     private static void updateBlockCycle(final ServerLevel level, final BlockPos origin, final RandomSource random, final PoppyOfDemeterBlockEntity poppy) {
@@ -57,26 +63,42 @@ public final class PoppyOfDemeterBlock extends FlowerBlock implements EntityBloc
         boolean newlyAttached = false;
         // Finds a valid block
         if (!isValidBlock(level, origin, target)) {
+            if (!poppy.consumeIdleScanCooldown(CYCLE_STEP_TICKS)) {
+                return;
+            }
+
             target = findRandomBlock(level, origin, random, target);
             poppy.attachTo(target);
-            newlyAttached = target != null;
-        }
+            if (target == null) {
+                poppy.setIdleScanCooldown(idleScanDelay());
+                return;
+            }
 
-        if (target == null) {
-            return;
+            newlyAttached = true;
         }
 
         // Performs bone meal acceleration once the cycle is reached and looks for a new block
-        final int growthIntervalTicks = Math.max(4, OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.demeterPoppyGrowthIntervalSeconds.get()));
-        if (!newlyAttached && poppy.advanceCycle(4) >= growthIntervalTicks) {
+        final int growthIntervalTicks = Math.max(CYCLE_STEP_TICKS, OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.demeterPoppyGrowthIntervalSeconds.get()));
+        if (!newlyAttached && poppy.advanceCycle(CYCLE_STEP_TICKS) >= growthIntervalTicks) {
             poppy.resetCycle();
             final BlockState targetState = level.getBlockState(target);
-            final BonemealableBlock bonemealable = (BonemealableBlock) targetState.getBlock();
-            bonemealable.performBonemeal(level, random, target, targetState, BonemealSource.INTERACTION);
+            if (targetState.getBlock() instanceof BonemealableBlock bonemealable) {
+                if (bonemealable.isBonemealSuccess(level, random, target, targetState, BonemealSource.INTERACTION)) {
+                    bonemealable.performBonemeal(level, random, target, targetState, BonemealSource.INTERACTION);
+                }
 
-            if (poppy.recordAcceleration() >= OlympusConfig.INSTANCE.demeterPoppyGrowthsPerTarget.get() || !isValidBlock(level, origin, target)) {
-                target = findRandomBlock(level, origin, random, target);
-                poppy.attachTo(target);
+                if (poppy.recordAcceleration() >= OlympusConfig.INSTANCE.demeterPoppyGrowthsPerTarget.get() || !isValidBlock(level, origin, target)) {
+                    target = findRandomBlock(level, origin, random, target);
+                    poppy.attachTo(target);
+                    if (target == null) {
+                        poppy.setIdleScanCooldown(idleScanDelay());
+                    }
+                }
+            }
+            else {
+                target = null;
+                poppy.attachTo(null);
+                poppy.setIdleScanCooldown(idleScanDelay());
             }
 
         }
@@ -84,40 +106,67 @@ public final class PoppyOfDemeterBlock extends FlowerBlock implements EntityBloc
         // Particles
         if (target != null) {
             final BlockState targetState = level.getBlockState(target);
-            final BonemealableBlock bonemealable = (BonemealableBlock) targetState.getBlock();
-            spawnGrowthParticle(level, target, targetState, bonemealable, random);
+            if (targetState.getBlock() instanceof BonemealableBlock bonemealable) {
+                spawnGrowthParticle(level, target, targetState, bonemealable, random);
+            }
         }
 
     }
 
+    private static int idleScanDelay() {
+        return Math.max(40, OlympusConfig.INSTANCE.demeterPoppyRadius.get() * 2);
+    }
+
     private static @Nullable BlockPos findRandomBlock(final ServerLevel level, final BlockPos origin, final RandomSource random, final @Nullable BlockPos excludedTarget) {
         final int radius = OlympusConfig.INSTANCE.demeterPoppyRadius.get();
-        final double radiusSqr = radius * radius;
-        final BlockPos min = origin.offset(-radius, -radius, -radius);
-        final BlockPos max = origin.offset(radius, radius, radius);
-        final List<BlockPos> possiblePositions = new ArrayList<>();
+        final int radiusSqr = radius * radius;
+        final int minY = Math.max(level.getMinY(), origin.getY() - radius);
+        final int maxY = Math.min(level.getMaxY(), origin.getY() + radius);
+        final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
-        for (final BlockPos target : BlockPos.betweenClosed(min, max)) {
-            if (origin.distSqr(target) > radiusSqr || !level.hasChunkAt(target)) {
-                continue;
+        BlockPos chosen = null;
+        BlockPos fallback = null;
+        int matches = 0;
+
+        for (int dx = -radius; dx <= radius; dx++) {
+            final int x = origin.getX() + dx;
+            final int dxSqr = dx * dx;
+            for (int dz = -radius; dz <= radius; dz++) {
+                final int horizSqr = dxSqr + dz * dz;
+                if (horizSqr > radiusSqr) {
+                    continue;
+                }
+
+                final int z = origin.getZ() + dz;
+                if (!level.hasChunk(x >> 4, z >> 4)) {
+                    continue;
+                }
+
+                for (int y = minY; y <= maxY; y++) {
+                    final int dy = y - origin.getY();
+                    if (horizSqr + dy * dy > radiusSqr) {
+                        continue;
+                    }
+
+                    cursor.set(x, y, z);
+                    final BlockState targetState = level.getBlockState(cursor);
+                    if (!isBonemealableTarget(level, cursor, targetState)) {
+                        continue;
+                    }
+
+                    if (excludedTarget != null && cursor.equals(excludedTarget)) {
+                        fallback = excludedTarget;
+                        continue;
+                    }
+
+                    if (random.nextInt(++matches) == 0) {
+                        chosen = cursor.immutable();
+                    }
+                }
             }
-
-            final BlockState targetState = level.getBlockState(target);
-            if (targetState.getBlock() instanceof BonemealableBlock bonemealable && bonemealable.isValidBonemealTarget(level, target, targetState, BonemealSource.INTERACTION)) {
-                possiblePositions.add(target.immutable());
-            }
-
         }
 
-        if (possiblePositions.isEmpty()) {
-            return null;
-        }
-
-        if (excludedTarget != null && possiblePositions.size() > 1) {
-            possiblePositions.remove(excludedTarget);
-        }
-
-        return possiblePositions.get(random.nextInt(possiblePositions.size()));
+        return chosen != null ? chosen : fallback;
     }
 
     private static boolean isValidBlock(final ServerLevel level, final BlockPos origin, final @Nullable BlockPos target) {
@@ -126,8 +175,13 @@ public final class PoppyOfDemeterBlock extends FlowerBlock implements EntityBloc
             return false;
         }
 
-        final BlockState state = level.getBlockState(target);
-        return state.getBlock() instanceof BonemealableBlock bonemealable && bonemealable.isValidBonemealTarget(level, target, state, BonemealSource.INTERACTION);
+        return isBonemealableTarget(level, target, level.getBlockState(target));
+    }
+
+    private static boolean isBonemealableTarget(final ServerLevel level, final BlockPos pos, final BlockState state) {
+        return !(state.getBlock() instanceof GrassBlock)
+                && state.getBlock() instanceof BonemealableBlock bonemealable
+                && bonemealable.isValidBonemealTarget(level, pos, state, BonemealSource.INTERACTION);
     }
 
     private static void spawnGrowthParticle(final ServerLevel level, final BlockPos target, final BlockState state, final BonemealableBlock bonemealable, final RandomSource random) {

@@ -6,17 +6,21 @@ import com.geckolib.animatable.manager.AnimatableManager;
 import com.geckolib.animation.AnimationController;
 import com.geckolib.animation.RawAnimation;
 import com.geckolib.util.GeckoLibUtil;
+import dev.xylonity.olympus.common.effect.InvisibilityOfHadesEffect;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusEntities;
+import dev.xylonity.olympus.registry.OlympusMobEffects;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,6 +28,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -42,7 +48,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public final class Kronos extends Monster implements GeoEntity {
@@ -64,7 +72,14 @@ public final class Kronos extends Monster implements GeoEntity {
 
     public static long remainingDays(ServerLevel level) {
         long now = level.getOverworldClockTime();
-        long ready = Pantheon.get(level.getServer()).finale().getLongOr("nextSummon", now);
+        var data = Pantheon.get(level.getServer());
+        var finale = data.finale();
+        long ready = finale.getLongOr("nextSummon", now);
+        if (ready - now > RESUMMON_DELAY) {
+            ready = now + RESUMMON_DELAY;
+            finale.putLong("nextSummon", ready);
+            data.setDirty();
+        }
         return Math.ceilDiv(Math.max(0, ready - now), DAY);
     }
 
@@ -92,6 +107,7 @@ public final class Kronos extends Monster implements GeoEntity {
             BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
     private final List<Vec3> marks = new ArrayList<>();
     private final List<Vec3> rays = new ArrayList<>();
+    private final Set<UUID> waveHit = new HashSet<>();
     private Vec3 origin = Vec3.ZERO;
     private Vec3 facing = Vec3.ZERO;
     private int cooldown = 30;
@@ -249,6 +265,15 @@ public final class Kronos extends Monster implements GeoEntity {
     }
 
     @Override
+    public boolean canUsePortal(boolean ignorePassenger) {
+        return false;
+    }
+
+    DamageSource abilityDamage(ResourceKey<DamageType> type) {
+        return new DamageSource(level().registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(type), null, this);
+    }
+
+    @Override
     public void stopSeenByPlayer(ServerPlayer player) {
         super.stopSeenByPlayer(player);
         bar.removePlayer(player);
@@ -268,6 +293,17 @@ public final class Kronos extends Monster implements GeoEntity {
                 if (distanceToSqr(player) < 2500) bar.addPlayer(player);
                 else bar.removePlayer(player);
             }
+        }
+        if (hasEffect(OlympusMobEffects.PETRIFIED) || hasEffect(OlympusMobEffects.LIGHTNING_STUN)) {
+            getNavigation().stop();
+            if (prison != null) {
+                prison.cancel(this, level);
+                prison = null;
+                finishAttack();
+            } else if (ATTACKS[entityData.get(CAST)] != Attack.IDLE) {
+                finishAttack();
+            }
+            return;
         }
         if (!isDivine() && getHealth() <= getMaxHealth() * 0.15F) {
             entityData.set(DIVINE, true);
@@ -305,7 +341,7 @@ public final class Kronos extends Monster implements GeoEntity {
         var target = level.players().stream().filter(this::eligible).filter(this::hasLineOfSight)
                 .min(Comparator.comparingDouble(p -> distanceToSqr(p))).orElse(null);
         setTarget(target);
-        if (target == null) {
+        if (target == null || getTarget() != target) {
             getNavigation().stop();
             return;
         }
@@ -377,9 +413,11 @@ public final class Kronos extends Monster implements GeoEntity {
     private void tickAura(ServerLevel level) {
         var config = OlympusConfig.INSTANCE;
         int radius = config.kronosAuraRadius.get();
-        int remaining = config.kronosAuraIntervalTicks.get() - ++auraTicks;
+        int interval = config.kronosAuraIntervalTicks.get();
+        int warningTick = Math.min(20, Math.max(1, interval - 1));
+        int remaining = interval - ++auraTicks;
         if (remaining > 0) {
-            if (remaining == 20) playSound(SoundEvents.FIRECHARGE_USE, 2, 0.65F);
+            if (remaining == warningTick) playSound(SoundEvents.FIRECHARGE_USE, 2, 0.65F);
             if (remaining % (remaining <= 20 ? 5 : 10) == 0) ring(level, position(), radius, ParticleTypes.SMALL_FLAME);
             return;
         }
@@ -390,14 +428,16 @@ public final class Kronos extends Monster implements GeoEntity {
             if (!eligible(player) || !hasLineOfSight(player)) continue;
             Vec3 offset = player.position().subtract(position());
             if (Math.abs(offset.y) < 3 && offset.horizontalDistance() <= radius) {
-                player.hurtServer(level, damageSources().mobAttack(this), config.kronosAuraDamage.get());
+                player.hurtServer(level, abilityDamage(DamageTypes.MOB_ATTACK), config.kronosAuraDamage.get());
                 level.sendParticles(ParticleTypes.FLAME, player.getX(), player.getY() + 1, player.getZ(), 24, 0.4, 0.7, 0.4, 0.06);
             }
         }
     }
 
     boolean eligible(ServerPlayer player) {
-        return player.isAlive() && !player.isSpectator() && !player.isCreative() && distanceToSqr(player) <= RANGE * RANGE;
+        return player.isAlive() && !player.isSpectator() && !player.isCreative()
+                && !InvisibilityOfHadesEffect.preventsTargeting(player)
+                && distanceToSqr(player) <= RANGE * RANGE;
     }
 
     private void warn(ServerLevel level, String key) {
@@ -446,7 +486,8 @@ public final class Kronos extends Monster implements GeoEntity {
                 case STORM -> marks.stream().anyMatch(mark -> player.distanceToSqr(mark) < BOLT_RADIUS * BOLT_RADIUS);
                 case FRACTURE -> marks.stream().anyMatch(mark -> player.distanceToSqr(mark) < FRACTURE_RADIUS * FRACTURE_RADIUS);
                 case SWEEP -> Math.abs(delta.y) < 3 && distance <= SWEEP_RADIUS && delta.dot(facing) >= 0;
-                case WAVE -> delta.y > -1 && delta.y < 0.65 && distance >= time * WAVE_SPEED && distance < (time + 1) * WAVE_SPEED;
+                case WAVE -> !waveHit.contains(player.getUUID()) && delta.y > -1 && delta.y < 0.65
+                        && distance >= Math.max(0, time * WAVE_SPEED - 0.6) && distance < (time + 1) * WAVE_SPEED;
                 case RAY -> Math.abs(delta.y) < 2.5 && rays.stream().anyMatch(ray ->
                         delta.dot(ray) > 0 && Math.abs(delta.x * ray.z - delta.z * ray.x) <= RAY_HALF_WIDTH);
                 default -> false;
@@ -466,9 +507,10 @@ public final class Kronos extends Monster implements GeoEntity {
                 default -> 1F;
             };
             if (enraged) damage *= OlympusConfig.INSTANCE.kronosEnragedDamageMultiplier.get().floatValue();
-            var source = damageSources().mobAttack(this);
+            var source = abilityDamage(attack == Attack.STORM ? DamageTypes.LIGHTNING_BOLT : DamageTypes.MOB_ATTACK);
             float before = player.getHealth();
             if (!player.hurtServer(level, source, damage)) continue;
+            if (attack == Attack.WAVE) waveHit.add(player.getUUID());
             if (attack == Attack.SWEEP && player.getHealth() < before) {
                 stolen += (before - player.getHealth()) * 0.5F;
                 Vec3 soul = player.position().add(0, 1, 0);
@@ -492,6 +534,7 @@ public final class Kronos extends Monster implements GeoEntity {
     private void finishAttack() {
         marks.clear();
         rays.clear();
+        waveHit.clear();
         entityData.set(CAST, Attack.IDLE.ordinal());
         var config = OlympusConfig.INSTANCE;
         cooldown = enraged ? config.kronosEnragedRecoveryTicks.get() : config.kronosRecoveryTicks.get();

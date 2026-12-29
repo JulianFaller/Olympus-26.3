@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.common.ascent;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.entity.projectile.SummoningSpearsEntity;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.registry.OlympusItems;
 import net.minecraft.core.particles.ParticleTypes;
@@ -100,10 +101,16 @@ public final class Trials {
             case "melee" -> {
                 if (mob instanceof Enemy && event.getSource().getDirectEntity() == player) count(player, "melee", "monster");
             }
-            case "spear", "bident" -> {
-                if (!(mob instanceof Enemy) || weapon == null || !Relics.allowed(player, weapon)) return;
-                if (weapon.is(OlympusItems.SPEAR_OF_ARES.get())) count(player, "spear", "monster");
-                else if (weapon.is(OlympusItems.HADES_BIDENT.get())) count(player, "bident", "monster");
+            case "spear" -> {
+                if (!(mob instanceof Enemy)) return;
+                boolean isSpear = (weapon != null && weapon.is(OlympusItems.SPEAR_OF_ARES.get()) && Relics.allowed(player, weapon))
+                        || event.getSource().getDirectEntity() instanceof SummoningSpearsEntity;
+                if (isSpear) count(player, "spear", "monster");
+            }
+            case "bident" -> {
+                if (mob instanceof Enemy && weapon != null && weapon.is(OlympusItems.HADES_BIDENT.get()) && Relics.allowed(player, weapon)) {
+                    count(player, "bident", "monster");
+                }
             }
         }
     }

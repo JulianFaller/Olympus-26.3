@@ -15,17 +15,15 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "olympus:gorgon_scale",
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "count": {
-                "type": "minecraft:uniform",
-                "min": 3,
-                "max": 6
-              }
+          "modifier": {
+            "type": "minecraft:set_count",
+            "count": {
+              "type": "minecraft:uniform",
+              "min": 3,
+              "max": 6
             }
-          ]
+          },
+          "name": "olympus:gorgon_scale"
         }
       ]
     }

@@ -9,12 +9,18 @@ import com.geckolib.animation.RawAnimation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.level.Level;
+import org.jspecify.annotations.Nullable;
 
 public final class CerberusEntity extends Wolf implements GeoEntity {
     private static final RawAnimation WALK_ANIMATION = RawAnimation.begin().thenLoop("walk");
@@ -32,8 +38,32 @@ public final class CerberusEntity extends Wolf implements GeoEntity {
     @Override
     protected void registerGoals() {
         super.registerGoals();
-        // Unlike an ordinary tamed wolf, Cerberus actively hunts nearby hostile mobs.
-        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Monster.class, true));
+        // Unlike an ordinary tamed wolf, Cerberus actively hunts nearby hostile mobs,
+        // while respecting Wolf.wantsToAttack (avoiding Creepers/Ghasts) and calm neutral mobs.
+        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Monster.class, true, (target, level) -> {
+            if (target instanceof NeutralMob neutral && !neutral.isAngry()) {
+                return false;
+            }
+            if (target instanceof Piglin piglin && !piglin.getBrain().hasMemoryValue(MemoryModuleType.ANGRY_AT) && piglin.getTarget() == null) {
+                return false;
+            }
+            return wantsToAttack(target, getOwner());
+        }));
+    }
+
+    @Override
+    public boolean canFallInLove() {
+        return false;
+    }
+
+    @Override
+    public boolean canMate(Animal partner) {
+        return false;
+    }
+
+    @Override
+    public @Nullable Wolf getBreedOffspring(ServerLevel level, AgeableMob partner) {
+        return null;
     }
 
     @Override

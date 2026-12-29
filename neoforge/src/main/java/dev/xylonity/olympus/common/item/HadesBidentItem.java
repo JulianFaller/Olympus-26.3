@@ -65,8 +65,12 @@ public final class HadesBidentItem extends Item {
                                 Consumer<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
         OlympusTooltip.append(tooltip, "hades_bident", 0x9B7FD3,
-                OlympusTooltip.ability(1),
-                OlympusTooltip.ability(2),
+                OlympusTooltip.ability(1,
+                        OlympusTooltip.property("summon_charge", OlympusTooltip.seconds(OlympusConfig.INSTANCE.hadesBidentSummonChargeSeconds.get()))
+                ),
+                OlympusTooltip.ability(2,
+                        OlympusTooltip.property("max_minions", Integer.toString(OlympusConfig.INSTANCE.hadesBidentMaximumMinions.get()))
+                ),
                 OlympusTooltip.ability(3));
     }
 

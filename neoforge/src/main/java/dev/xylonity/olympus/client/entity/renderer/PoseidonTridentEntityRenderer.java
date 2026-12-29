@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 
@@ -49,7 +48,7 @@ public final class PoseidonTridentEntityRenderer extends EntityRenderer<Poseidon
 
     @Override
     protected int getBlockLightLevel(PoseidonTridentEntity entity, BlockPos blockPos) {
-        return entity.isInWall() ? LightCoordsUtil.FULL_SKY : super.getBlockLightLevel(entity, blockPos);
+        return entity.isInWall() ? 15 : super.getBlockLightLevel(entity, blockPos);
     }
 
     @Override

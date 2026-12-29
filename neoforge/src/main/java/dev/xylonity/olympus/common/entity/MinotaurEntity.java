@@ -8,24 +8,33 @@ import com.geckolib.animation.RawAnimation;
 import com.geckolib.util.GeckoLibUtil;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusBlocks;
+import dev.xylonity.olympus.registry.OlympusMobEffects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.EventHooks;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
 
 public final class MinotaurEntity extends Monster implements GeoEntity {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -64,7 +73,8 @@ public final class MinotaurEntity extends Monster implements GeoEntity {
 
     public static AttributeSupplier.Builder attributes() {
         return Monster.createMonsterAttributes().add(Attributes.ATTACK_DAMAGE, 8).add(Attributes.ARMOR, 6)
-                .add(Attributes.MOVEMENT_SPEED, 0.27).add(Attributes.KNOCKBACK_RESISTANCE, 0.8);
+                .add(Attributes.MOVEMENT_SPEED, 0.27).add(Attributes.KNOCKBACK_RESISTANCE, 0.8)
+                .add(Attributes.FOLLOW_RANGE, 32);
     }
 
     @Override
@@ -77,7 +87,20 @@ public final class MinotaurEntity extends Monster implements GeoEntity {
                 return charge == 0 && super.canPerformAttack(target);
             }
         });
-        targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+    }
+
+    @Override
+    public void setCustomName(@Nullable Component name) {
+        super.setCustomName(name);
+        bar.setName(getDisplayName());
+    }
+
+    @Override
+    protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        bar.setName(getDisplayName());
     }
 
     @Override
@@ -87,17 +110,39 @@ public final class MinotaurEntity extends Monster implements GeoEntity {
     }
 
     @Override
+    public void die(DamageSource source) {
+        bar.removeAllPlayers();
+        super.die(source);
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        bar.removeAllPlayers();
+        super.remove(reason);
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel level)) return;
         bar.setProgress(getHealth() / getMaxHealth());
         if (tickCount % 10 == 0) {
-            for (ServerPlayer player : level.players()) {
-                if (isAlive() && distanceToSqr(player) < 900) bar.addPlayer(player);
-                else bar.removePlayer(player);
+            for (ServerPlayer player : List.copyOf(bar.getPlayers())) {
+                if (player.isRemoved() || player.level() != level || !isAlive() || isNoAi() || distanceToSqr(player) >= 900) {
+                    bar.removePlayer(player);
+                }
+            }
+            if (isAlive() && !isNoAi()) {
+                for (ServerPlayer player : level.players()) {
+                    if (distanceToSqr(player) < 900) bar.addPlayer(player);
+                }
             }
         }
-        if (!isAlive() || isNoAi()) return;
+        if (!isAlive() || isNoAi() || hasEffect(OlympusMobEffects.PETRIFIED) || hasEffect(OlympusMobEffects.LIGHTNING_STUN)) {
+            charge = 0;
+            setSprinting(false);
+            return;
+        }
         var target = getTarget();
         if (charge == 0) {
             setSprinting(false);

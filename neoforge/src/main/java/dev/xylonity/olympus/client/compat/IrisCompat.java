@@ -22,6 +22,7 @@ public final class IrisCompat {
             copyPipeline.invoke(null, RenderPipelines.EYES, OlympusRenderTypes.INVERTED_CUBES_GLOW_PIPELINE);
             copyPipeline.invoke(null, RenderPipelines.ENTITY_CUTOUT, OlympusRenderTypes.FIRST_PERSON_INVERTED_CUBES_GLOW_PIPELINE);
             copyPipeline.invoke(null, RenderPipelines.LIGHTNING, OlympusRenderTypes.UNDERWATER_SPLASH_PIPELINE);
+            copyPipeline.invoke(null, RenderPipelines.ENTITY_TRANSLUCENT, OlympusRenderTypes.TRANSLUCENT_CURIO_GLINT_PIPELINE);
             pipelinesRegistered = true;
         }
         catch (final ClassNotFoundException ignored) {

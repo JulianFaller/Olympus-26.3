@@ -29,9 +29,15 @@ public abstract class LivingEntityMixin {
         LivingEntity entity = (LivingEntity) (Object) this;
         if (entity.level().isClientSide()) return;
         boolean stone = entity.hasEffect(OlympusMobEffects.PETRIFIED);
-        if (stone == entity.hasData(OlympusAttachments.PETRIFIED)) return;
-        if (stone) entity.setData(OlympusAttachments.PETRIFIED, true);
-        else entity.removeData(OlympusAttachments.PETRIFIED);
+        if (stone != Boolean.TRUE.equals(entity.getExistingDataOrNull(OlympusAttachments.PETRIFIED))) {
+            if (stone) entity.setData(OlympusAttachments.PETRIFIED, true);
+            else entity.removeData(OlympusAttachments.PETRIFIED);
+        }
+        boolean hadesInvisible = entity.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES);
+        if (hadesInvisible != Boolean.TRUE.equals(entity.getExistingDataOrNull(OlympusAttachments.HADES_INVISIBLE))) {
+            if (hadesInvisible) entity.setData(OlympusAttachments.HADES_INVISIBLE, true);
+            else entity.removeData(OlympusAttachments.HADES_INVISIBLE);
+        }
     }
 
     @Inject(method = "isImmobile", at = @At("HEAD"), cancellable = true)

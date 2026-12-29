@@ -39,7 +39,7 @@ public class HarpyProjectileDodgeGoal extends Goal {
 
         // If dashing
         final long gameTime = harpy.level().getGameTime();
-        if (!harpy.isAlive() || gameTime < nextDodgeGameTime || isDashState()) {
+        if (!harpy.isAlive() || harpy.isStunned() || gameTime < nextDodgeGameTime || isDashState()) {
             return false;
         }
 
@@ -69,7 +69,7 @@ public class HarpyProjectileDodgeGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        return targetProjectile != null && dodgeTicks > 0 && !harpy.horizontalCollision && !harpy.verticalCollision && harpy.distanceToSqr(targetProjectile) > 2;
+        return !harpy.isStunned() && targetProjectile != null && dodgeTicks > 0 && !harpy.horizontalCollision && !harpy.verticalCollision && harpy.distanceToSqr(targetProjectile) > 2;
     }
 
     @Override

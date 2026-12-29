@@ -26,7 +26,7 @@ public abstract class LivingEntityRendererMixin {
             callback.setReturnValue(RenderTypes.entityCutout(OLYMPUS_MARBLE));
             return;
         }
-        if (renderState instanceof AvatarRenderState avatarRenderState && avatarRenderState.skin != null && HadesInvisibilityRenderState.isActive(avatarRenderState)) {
+        if ((bodyVisible || translucent) && renderState instanceof AvatarRenderState avatarRenderState && avatarRenderState.skin != null && HadesInvisibilityRenderState.isActive(avatarRenderState)) {
             callback.setReturnValue(RenderTypes.entityTranslucentCull(avatarRenderState.skin.body().texturePath()));
         }
 

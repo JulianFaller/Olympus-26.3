@@ -19,6 +19,7 @@ import dev.xylonity.olympus.common.item.InstrumentsOfHephaestusItem;
 import dev.xylonity.olympus.common.item.PersephoneCupItem;
 import dev.xylonity.olympus.common.item.PoseidonCrownItem;
 import dev.xylonity.olympus.common.item.SpearOfAresItem;
+import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusDamageTypes;
 import dev.xylonity.olympus.registry.OlympusEntities;
@@ -29,6 +30,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -72,18 +74,22 @@ import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 import net.neoforged.neoforge.event.enchanting.EnchantedEntityLootEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @EventBusSubscriber(modid = Olympus.MOD_ID)
 public final class OlympusServerEvents {
     private static final TagKey<Item> KEEP_ON_DEATH = TagKey.create(Registries.ITEM, Olympus.of("keep_on_death"));
-    private static final Map<java.util.UUID, List<ItemStack>> KEPT_ITEMS = new HashMap<>();
+    private static final String TAG_KEPT_ITEMS = "olympus_kept_items";
+    private static final Map<UUID, Map<Holder<MobEffect>, Integer>> MANAGED_PASSIVE_EFFECTS = new HashMap<>();
 
     @SubscribeEvent
     public static void onAresShieldAnvilRepair(final AnvilUpdateEvent event) {
@@ -103,25 +109,32 @@ public final class OlympusServerEvents {
     public static void onPlayerChangedDimension(final PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             AmuletOfHadesItem.onDimensionChanged(player);
+            AresHelmetItem.clearLaunchFallProtection(player);
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onPlayerDrops(final LivingDropsEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
 
         final List<ItemStack> keptItems = new ArrayList<>();
-        for (final ItemEntity drop : event.getDrops()) {
-            if (drop.getItem().is(KEEP_ON_DEATH)) {
-                keptItems.add(drop.getItem().copy());
-                drop.discard();
+        final var ops = player.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        player.getPersistentData().read(TAG_KEPT_ITEMS, ItemStack.CODEC.listOf(), ops).ifPresent(keptItems::addAll);
+
+        final Iterator<ItemEntity> iterator = event.getDrops().iterator();
+        while (iterator.hasNext()) {
+            final ItemEntity drop = iterator.next();
+            final ItemStack stack = drop.getItem();
+            if (!stack.isEmpty() && stack.is(KEEP_ON_DEATH)) {
+                keptItems.add(stack.copy());
+                iterator.remove();
             }
         }
 
         if (!keptItems.isEmpty()) {
-            KEPT_ITEMS.put(player.getUUID(), keptItems);
+            player.getPersistentData().store(TAG_KEPT_ITEMS, ItemStack.CODEC.listOf(), ops, keptItems);
         }
     }
 
@@ -131,13 +144,15 @@ public final class OlympusServerEvents {
             return;
         }
 
-        final List<ItemStack> keptItems = KEPT_ITEMS.remove(event.getOriginal().getUUID());
-        if (keptItems == null) {
-            return;
-        }
+        final var ops = player.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        final List<ItemStack> keptItems = event.getOriginal().getPersistentData()
+                .read(TAG_KEPT_ITEMS, ItemStack.CODEC.listOf(), ops)
+                .orElse(List.of());
+        event.getOriginal().getPersistentData().remove(TAG_KEPT_ITEMS);
+        player.getPersistentData().remove(TAG_KEPT_ITEMS);
 
         for (final ItemStack stack : keptItems) {
-            if (!player.getInventory().add(stack)) {
+            if (!stack.isEmpty() && !player.getInventory().add(stack)) {
                 player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), stack));
             }
         }
@@ -146,9 +161,19 @@ public final class OlympusServerEvents {
     @SubscribeEvent
     public static void onPlayerLoggedOut(final PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            MANAGED_PASSIVE_EFFECTS.remove(player.getUUID());
+            AmuletOfHadesItem.clearPendingDimensionSync(player);
             PoseidonCrownItem.clearWaterBoost(player);
             AresHelmetItem.clearLaunchCharge(player);
         }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(final ServerStoppedEvent event) {
+        MANAGED_PASSIVE_EFFECTS.clear();
+        AmuletOfHadesItem.clearAllPendingDimensionSyncs();
+        AresHelmetItem.clearAllState();
+        PoseidonCrownItem.clearAllState();
     }
 
     @SubscribeEvent
@@ -247,6 +272,7 @@ public final class OlympusServerEvents {
     public static void onAresShieldBlock(final LivingShieldBlockEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)
                 || !event.getOriginalBlock()
+                || !event.getBlocked()
                 || !player.getItemBlockingWith().is(OlympusItems.ARES_SHIELD.get())) {
             return;
         }
@@ -353,6 +379,9 @@ public final class OlympusServerEvents {
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        if (BidentMinionAbility.isMinion(event.getEntity())) {
+            return;
+        }
 
         // Spawns a soul if the cup is equipped
         if (event.getEntity() instanceof Mob defeatedMob) {
@@ -418,60 +447,56 @@ public final class OlympusServerEvents {
             final boolean crownEquipped = PoseidonCrownItem.isEquipped(player);
             final boolean crownInWater = crownEquipped && player.isInWater();
             final boolean hadesHelmetInNether = HelmetOfHadesItem.isEquipped(player) && player.level().dimension() == Level.NETHER;
-            final boolean hadesHelmetInLava = HelmetOfHadesItem.isEquipped(player) && player.isInLava();
-            if (crownEquipped) {
-                if (OlympusConfig.INSTANCE.poseidonCrownWaterBreathingEnabled.get()) maintainCrownEffect(player, MobEffects.WATER_BREATHING);
-                else player.removeEffect(MobEffects.WATER_BREATHING);
-                if (OlympusConfig.INSTANCE.poseidonCrownDolphinsGraceEnabled.get()) maintainCrownEffect(player, MobEffects.DOLPHINS_GRACE);
-                else player.removeEffect(MobEffects.DOLPHINS_GRACE);
-                if (OlympusConfig.INSTANCE.poseidonCrownMiningFatigueImmunityEnabled.get()) player.removeEffect(MobEffects.MINING_FATIGUE);
+
+            if (crownEquipped && OlympusConfig.INSTANCE.poseidonCrownMiningFatigueImmunityEnabled.get()) {
+                player.removeEffect(MobEffects.MINING_FATIGUE);
             }
 
             final var maxHealth = player.getAttribute(Attributes.MAX_HEALTH);
             if (maxHealth != null) {
                 setConditionalHealthBonus(maxHealth, new AttributeModifier(Olympus.of("poseidon_crown_water_health"), OlympusConfig.INSTANCE.poseidonCrownBonusHealth.get(), AttributeModifier.Operation.ADD_VALUE), crownInWater);
                 setConditionalHealthBonus(maxHealth, new AttributeModifier(Olympus.of("hades_helmet_nether_health"), OlympusConfig.INSTANCE.helmetOfHadesBonusHealth.get(), AttributeModifier.Operation.ADD_VALUE), hadesHelmetInNether);
-                setConditionalHealthBonus(player.getAttribute(Attributes.MOVEMENT_SPEED), new AttributeModifier(Olympus.of("hades_helmet_lava_speed"), OlympusConfig.INSTANCE.helmetOfHadesLavaMovementSpeedBonus.get(), AttributeModifier.Operation.ADD_MULTIPLIED_BASE), hadesHelmetInLava);
             }
 
-            if (crownInWater || hadesHelmetInNether) {
-                if (crownInWater && OlympusConfig.INSTANCE.poseidonCrownRegenerationEnabled.get() || hadesHelmetInNether && OlympusConfig.INSTANCE.helmetOfHadesRegenerationEnabled.get()) {
-                    maintainCrownEffect(player, MobEffects.REGENERATION, crownInWater ? OlympusConfig.INSTANCE.poseidonCrownRegenerationLevel.get() - 1 : OlympusConfig.INSTANCE.helmetOfHadesRegenerationLevel.get() - 1);
-                } else player.removeEffect(MobEffects.REGENERATION);
-                if (crownInWater && OlympusConfig.INSTANCE.poseidonCrownStrengthEnabled.get() || hadesHelmetInNether && OlympusConfig.INSTANCE.helmetOfHadesStrengthEnabled.get()) {
-                    maintainCrownEffect(player, MobEffects.STRENGTH, crownInWater ? OlympusConfig.INSTANCE.poseidonCrownStrengthLevel.get() - 1 : OlympusConfig.INSTANCE.helmetOfHadesStrengthLevel.get() - 1);
-                } else player.removeEffect(MobEffects.STRENGTH);
-            }
-            else if (aresHelmetEquipped) {
-                if (OlympusConfig.INSTANCE.aresHelmetRegenerationEnabled.get()) maintainAresEffect(player, MobEffects.REGENERATION, OlympusConfig.INSTANCE.aresHelmetRegenerationLevel.get() - 1);
-                else player.removeEffect(MobEffects.REGENERATION);
-                if (OlympusConfig.INSTANCE.aresHelmetStrengthEnabled.get()) maintainAresEffect(player, MobEffects.STRENGTH, OlympusConfig.INSTANCE.aresHelmetStrengthLevel.get() - 1);
-                else player.removeEffect(MobEffects.STRENGTH);
-            }
-            else {
-                player.removeEffect(MobEffects.REGENERATION);
-                player.removeEffect(MobEffects.STRENGTH);
-            }
+            applyOrClearPassiveEffect(player, MobEffects.WATER_BREATHING,
+                    crownEquipped && OlympusConfig.INSTANCE.poseidonCrownWaterBreathingEnabled.get() ? 0 : -1);
+            applyOrClearPassiveEffect(player, MobEffects.DOLPHINS_GRACE,
+                    crownEquipped && OlympusConfig.INSTANCE.poseidonCrownDolphinsGraceEnabled.get() ? 0 : -1);
 
-            if (aresHelmetEquipped) {
-                if (OlympusConfig.INSTANCE.aresHelmetSpeedEnabled.get()) maintainAresEffect(player, MobEffects.SPEED, OlympusConfig.INSTANCE.aresHelmetSpeedLevel.get() - 1);
-                else player.removeEffect(MobEffects.SPEED);
-                if (OlympusConfig.INSTANCE.aresHelmetJumpBoostEnabled.get()) maintainAresEffect(player, MobEffects.JUMP_BOOST, OlympusConfig.INSTANCE.aresHelmetJumpBoostLevel.get() - 1);
-                else player.removeEffect(MobEffects.JUMP_BOOST);
+            int regenAmplifier = -1;
+            if (crownInWater && OlympusConfig.INSTANCE.poseidonCrownRegenerationEnabled.get()) {
+                regenAmplifier = Math.max(regenAmplifier, OlympusConfig.INSTANCE.poseidonCrownRegenerationLevel.get() - 1);
             }
+            if (hadesHelmetInNether && OlympusConfig.INSTANCE.helmetOfHadesRegenerationEnabled.get()) {
+                regenAmplifier = Math.max(regenAmplifier, OlympusConfig.INSTANCE.helmetOfHadesRegenerationLevel.get() - 1);
+            }
+            if (aresHelmetEquipped && OlympusConfig.INSTANCE.aresHelmetRegenerationEnabled.get()) {
+                regenAmplifier = Math.max(regenAmplifier, OlympusConfig.INSTANCE.aresHelmetRegenerationLevel.get() - 1);
+            }
+            applyOrClearPassiveEffect(player, MobEffects.REGENERATION, regenAmplifier);
 
-            if (crownInWater && OlympusConfig.INSTANCE.poseidonCrownSaturationEnabled.get()) {
-                maintainCrownEffect(player, MobEffects.SATURATION, 0);
+            int strengthAmplifier = -1;
+            if (crownInWater && OlympusConfig.INSTANCE.poseidonCrownStrengthEnabled.get()) {
+                strengthAmplifier = Math.max(strengthAmplifier, OlympusConfig.INSTANCE.poseidonCrownStrengthLevel.get() - 1);
             }
-            else {
-                player.removeEffect(MobEffects.SATURATION);
+            if (hadesHelmetInNether && OlympusConfig.INSTANCE.helmetOfHadesStrengthEnabled.get()) {
+                strengthAmplifier = Math.max(strengthAmplifier, OlympusConfig.INSTANCE.helmetOfHadesStrengthLevel.get() - 1);
             }
+            if (aresHelmetEquipped && OlympusConfig.INSTANCE.aresHelmetStrengthEnabled.get()) {
+                strengthAmplifier = Math.max(strengthAmplifier, OlympusConfig.INSTANCE.aresHelmetStrengthLevel.get() - 1);
+            }
+            applyOrClearPassiveEffect(player, MobEffects.STRENGTH, strengthAmplifier);
+
+            applyOrClearPassiveEffect(player, MobEffects.SPEED,
+                    aresHelmetEquipped && OlympusConfig.INSTANCE.aresHelmetSpeedEnabled.get()
+                            ? OlympusConfig.INSTANCE.aresHelmetSpeedLevel.get() - 1 : -1);
+            applyOrClearPassiveEffect(player, MobEffects.JUMP_BOOST,
+                    aresHelmetEquipped && OlympusConfig.INSTANCE.aresHelmetJumpBoostEnabled.get()
+                            ? OlympusConfig.INSTANCE.aresHelmetJumpBoostLevel.get() - 1 : -1);
+            applyOrClearPassiveEffect(player, MobEffects.SATURATION,
+                    crownInWater && OlympusConfig.INSTANCE.poseidonCrownSaturationEnabled.get() ? 0 : -1);
         }
 
-    }
-
-    private static void maintainCrownEffect(final ServerPlayer player, final Holder<MobEffect> effect) {
-        maintainCrownEffect(player, effect, 0);
     }
 
     private static void setConditionalHealthBonus(final net.minecraft.world.entity.ai.attributes.AttributeInstance attribute, final AttributeModifier modifier, final boolean enabled) {
@@ -485,17 +510,79 @@ public final class OlympusServerEvents {
         }
     }
 
-    private static void maintainCrownEffect(final ServerPlayer player, final Holder<MobEffect> effect, final int amplifier) {
-        final MobEffectInstance current = player.getEffect(effect);
-        if (current == null || current.getDuration() <= 20 || current.getAmplifier() != amplifier) {
-            player.addEffect(new MobEffectInstance(effect, 60, amplifier, true, false, true));
+    private static void applyOrClearPassiveEffect(final ServerPlayer player, final Holder<MobEffect> effect, final int amplifier) {
+        if (amplifier >= 0) {
+            maintainPassiveEffect(player, effect, amplifier);
+        }
+        else {
+            clearManagedPassiveEffect(player, effect);
         }
     }
 
-    private static void maintainAresEffect(final ServerPlayer player, final Holder<MobEffect> effect, final int amplifier) {
+    private static boolean isManagedEffectInstance(final MobEffectInstance instance, final int expectedAmplifier) {
+        return instance != null
+                && instance.isAmbient()
+                && !instance.isVisible()
+                && instance.getDuration() <= 60
+                && instance.getAmplifier() == expectedAmplifier;
+    }
+
+    private static void maintainPassiveEffect(final ServerPlayer player, final Holder<MobEffect> effect, final int amplifier) {
+        final Map<Holder<MobEffect>, Integer> managed = MANAGED_PASSIVE_EFFECTS.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
         final MobEffectInstance current = player.getEffect(effect);
-        if (current == null || current.getAmplifier() != amplifier || current.getDuration() <= 20) {
+        final Integer previousAmplifier = managed.get(effect);
+
+        if (current == null) {
             player.addEffect(new MobEffectInstance(effect, 60, amplifier, true, false, true));
+            managed.put(effect, amplifier);
+            return;
+        }
+
+        if (previousAmplifier != null && isManagedEffectInstance(current, previousAmplifier)) {
+            if (current.getAmplifier() > amplifier) {
+                player.removeEffect(effect);
+                player.addEffect(new MobEffectInstance(effect, 60, amplifier, true, false, true));
+                managed.put(effect, amplifier);
+            }
+            else if (current.getDuration() <= 20 || current.getAmplifier() != amplifier) {
+                player.addEffect(new MobEffectInstance(effect, 60, amplifier, true, false, true));
+                managed.put(effect, amplifier);
+            }
+            return;
+        }
+
+        if (isManagedEffectInstance(current, amplifier)) {
+            managed.put(effect, amplifier);
+            if (current.getDuration() <= 20) {
+                player.addEffect(new MobEffectInstance(effect, 60, amplifier, true, false, true));
+            }
+            return;
+        }
+
+        if (current.getAmplifier() < amplifier || (current.getAmplifier() == amplifier && current.getDuration() <= 20)) {
+            player.addEffect(new MobEffectInstance(effect, 60, amplifier, true, false, true));
+            managed.put(effect, amplifier);
+        }
+        else {
+            managed.remove(effect);
+        }
+    }
+
+    private static void clearManagedPassiveEffect(final ServerPlayer player, final Holder<MobEffect> effect) {
+        final Map<Holder<MobEffect>, Integer> managed = MANAGED_PASSIVE_EFFECTS.get(player.getUUID());
+        if (managed == null) {
+            return;
+        }
+        final Integer managedAmplifier = managed.remove(effect);
+        if (managed.isEmpty()) {
+            MANAGED_PASSIVE_EFFECTS.remove(player.getUUID());
+        }
+        if (managedAmplifier == null) {
+            return;
+        }
+        final MobEffectInstance current = player.getEffect(effect);
+        if (isManagedEffectInstance(current, managedAmplifier)) {
+            player.removeEffect(effect);
         }
     }
 

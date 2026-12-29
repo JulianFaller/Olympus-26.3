@@ -79,8 +79,8 @@ public final class PoseidonTridentEntity extends ThrownTrident {
 
     @Override
     public void tick() {
-        // Returns after 20 ticks
-        if (!level().isClientSide() && !isReturning() && inGroundTime >= 20) {
+        // Returns after 20 ticks in ground or if falling into the void
+        if (!level().isClientSide() && !isReturning() && (inGroundTime >= 20 || getY() < level().getMinY() - 32)) {
             entityData.set(RETURNING, true);
         }
 
@@ -97,6 +97,10 @@ public final class PoseidonTridentEntity extends ThrownTrident {
 
     private void returnToOwner() {
         final Entity owner = getOwner();
+        if (owner == null) {
+            return;
+        }
+
         if (!isValidReturnOwner(owner)) {
             if (level() instanceof ServerLevel serverLevel && pickup == AbstractArrow.Pickup.ALLOWED) {
                 spawnAtLocation(serverLevel, getPickupItem(), 0.1F);
@@ -124,8 +128,8 @@ public final class PoseidonTridentEntity extends ThrownTrident {
         clientSideReturnTridentTickCount++;
     }
 
-    private static boolean isValidReturnOwner(final Entity owner) {
-        return owner != null && owner.isAlive() && (!(owner instanceof ServerPlayer serverPlayer) || !serverPlayer.isSpectator());
+    private boolean isValidReturnOwner(final Entity owner) {
+        return owner.isAlive() && owner.level() == level() && (!(owner instanceof ServerPlayer serverPlayer) || !serverPlayer.isSpectator());
     }
 
     @Override
@@ -133,6 +137,9 @@ public final class PoseidonTridentEntity extends ThrownTrident {
         final Entity target = hitResult.getEntity();
         final boolean firstImpact = !hasSplashed;
         hasSplashed = true;
+        if (!level().isClientSide()) {
+            entityData.set(RETURNING, true);
+        }
 
         // On entity hit
         final Entity currentOwner = getOwner();
@@ -224,8 +231,9 @@ public final class PoseidonTridentEntity extends ThrownTrident {
                 continue;
             }
 
-            target.hurtServer(level, damageSource, OlympusConfig.INSTANCE.poseidonTridentSplashDamage.get().floatValue());
-            applySplashKnockback(level, target, targetCenter.subtract(center), distance, damageSource, underwater, splashRadius);
+            if (target.hurtServer(level, damageSource, OlympusConfig.INSTANCE.poseidonTridentSplashDamage.get().floatValue())) {
+                applySplashKnockback(level, target, targetCenter.subtract(center), distance, damageSource, underwater, splashRadius);
+            }
         }
 
     }

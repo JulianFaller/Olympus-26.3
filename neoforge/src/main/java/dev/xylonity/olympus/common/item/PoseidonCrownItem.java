@@ -67,21 +67,23 @@ public final class PoseidonCrownItem extends Item implements ICurioItem {
         super.appendHoverText(stack, context, display, tooltip, flag);
         OlympusTooltip.append(tooltip, "poseidon_crown", 0x42C7D1,
                 OlympusTooltip.ability(1,
-                        OlympusTooltip.property("sea_mobs_ignore", "✓"),
+                        OlympusTooltip.property("sea_mobs_ignore", OlympusTooltip.enabled(OlympusConfig.INSTANCE.poseidonCrownSeaMobsIgnoreEnabled.get())),
                         OlympusTooltip.property("siren_song_immunity", "✓"),
-                        OlympusTooltip.property("mining_fatigue_immunity", "✓")
+                        OlympusTooltip.property("mining_fatigue_immunity", OlympusTooltip.enabled(OlympusConfig.INSTANCE.poseidonCrownMiningFatigueImmunityEnabled.get()))
                 ),
                 OlympusTooltip.ability(2,
-                        OlympusTooltip.property("regeneration", "II"),
-                        OlympusTooltip.property("strength", "II"),
-                        OlympusTooltip.property("saturation", "✓"),
-                        OlympusTooltip.property("bonus_hearts", "10")
+                        OlympusTooltip.property("regeneration", OlympusConfig.INSTANCE.poseidonCrownRegenerationEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.poseidonCrownRegenerationLevel.get()) : "✗"),
+                        OlympusTooltip.property("strength", OlympusConfig.INSTANCE.poseidonCrownStrengthEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.poseidonCrownStrengthLevel.get()) : "✗"),
+                        OlympusTooltip.property("saturation", OlympusTooltip.enabled(OlympusConfig.INSTANCE.poseidonCrownSaturationEnabled.get())),
+                        OlympusTooltip.property("bonus_hearts", OlympusTooltip.number(OlympusConfig.INSTANCE.poseidonCrownBonusHealth.get() / 2.0D))
                 ),
                 OlympusTooltip.ability(3,
-                        OlympusTooltip.property("fall_damage_immunity", "✓")
+                        OlympusTooltip.property("fall_damage_immunity", OlympusTooltip.enabled(OlympusConfig.INSTANCE.poseidonCrownFallImmunityEnabled.get()))
                 ),
                 OlympusTooltip.ability(4,
-                        OlympusTooltip.property("water_boost_charge", "2 s")
+                        OlympusTooltip.property("water_boost_charge", OlympusTooltip.seconds(OlympusConfig.INSTANCE.poseidonCrownWaterBoostMaxChargeSeconds.get()))
                 ));
     }
 
@@ -141,6 +143,10 @@ public final class PoseidonCrownItem extends Item implements ICurioItem {
 
     public static void clearWaterBoost(final ServerPlayer player) {
         BOOST_CHARGE.remove(player.getUUID());
+    }
+
+    public static void clearAllState() {
+        BOOST_CHARGE.clear();
     }
 
     private static int getMinBoostChargeTicks() {

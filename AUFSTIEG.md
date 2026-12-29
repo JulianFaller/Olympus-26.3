@@ -56,7 +56,7 @@ Nach Kapitel V startet **V** den „Zorn des Himmels“. Fünf Sekunden lang fol
 
 ### Poseidon
 
-1. Angel herstellen → 4 rohe Kabeljaue opfern → Unter Wasser bis Y 40 tauchen
+1. Angel herstellen → 4 rohe Kabeljaue opfern → In der Oberwelt unter Wasser bis Y 40 tauchen
 2. 6 × Ertrunkene besiegen → 24 Seetang opfern → 2 × Sirenen besiegen
 3. 2 Nautilusschalen opfern → 6 × Wächter besiegen → Großen Wächter besiegen
 4. Seelaterne herstellen → Trockenen Schwamm opfern → Hydra besiegen

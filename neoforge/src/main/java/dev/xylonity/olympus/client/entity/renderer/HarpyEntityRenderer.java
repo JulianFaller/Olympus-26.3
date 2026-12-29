@@ -1,7 +1,6 @@
 package dev.xylonity.olympus.client.entity.renderer;
 
 import com.geckolib.constant.dataticket.DataTicket;
-import com.geckolib.renderer.GeoEntityRenderer;
 import com.geckolib.renderer.base.BoneSnapshots;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.RenderPassInfo;
@@ -13,7 +12,7 @@ import net.minecraft.util.Mth;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-public final class HarpyEntityRenderer extends GeoEntityRenderer<HarpyEntity, EntityRenderState> {
+public final class HarpyEntityRenderer extends OlympusGeoEntityRenderer<HarpyEntity> {
 
     private static final DataTicket<Float> HEAD_YAW = DataTicket.create("olympus_harpy_head_yaw", Float.class);
     private static final DataTicket<Float> HEAD_PITCH = DataTicket.create("olympus_harpy_head_pitch", Float.class);
@@ -30,6 +29,7 @@ public final class HarpyEntityRenderer extends GeoEntityRenderer<HarpyEntity, En
 
     @Override
     public void addRenderData(final HarpyEntity animatable, final @Nullable Void relatedObject, final EntityRenderState renderState, final float partialTick) {
+        super.addRenderData(animatable, relatedObject, renderState, partialTick);
         final float headYaw = Mth.rotLerp(partialTick, animatable.yHeadRotO, animatable.yHeadRot);
         final float bodyYaw = Mth.rotLerp(partialTick, animatable.yBodyRotO, animatable.yBodyRot);
         final GeoRenderState geoRenderState = (GeoRenderState) renderState;

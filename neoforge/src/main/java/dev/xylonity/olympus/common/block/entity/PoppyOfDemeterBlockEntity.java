@@ -18,6 +18,8 @@ public final class PoppyOfDemeterBlockEntity extends BlockEntity {
     private @Nullable BlockPos targetPos;
     private int accelerations;
     private int cycleTicks;
+    private int tickCounter;
+    private int idleScanCooldown;
 
     public PoppyOfDemeterBlockEntity(final BlockPos pos, final BlockState state) {
         super(OlympusBlockEntities.POPPY_OF_DEMETER.get(), pos, state);
@@ -49,6 +51,23 @@ public final class PoppyOfDemeterBlockEntity extends BlockEntity {
         accelerations++;
         setChanged();
         return accelerations;
+    }
+
+    public boolean shouldRunCycleTick() {
+        return tickCounter++ % 4 == 0;
+    }
+
+    public boolean consumeIdleScanCooldown(final int ticks) {
+        if (idleScanCooldown <= 0) {
+            return true;
+        }
+
+        idleScanCooldown = Math.max(0, idleScanCooldown - ticks);
+        return false;
+    }
+
+    public void setIdleScanCooldown(final int ticks) {
+        idleScanCooldown = Math.max(0, ticks);
     }
 
     @Override

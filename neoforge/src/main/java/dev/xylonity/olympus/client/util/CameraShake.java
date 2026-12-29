@@ -39,13 +39,29 @@ public class CameraShake {
         phase = (float) ((origin.x * 0.71D + origin.y * 0.37D + origin.z * 0.53D) % (Math.PI * 2.0D));
     }
 
+    public static void clear() {
+        age = 0;
+        duration = 0;
+        strength = 0.0F;
+        phase = 0.0F;
+    }
+
     public static void tick() {
+        final Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null) {
+            clear();
+            return;
+        }
+
+        if (minecraft.isPaused()) {
+            return;
+        }
+
         if (age < duration) {
             age++;
         }
         else {
-            strength = 0.0F;
-            duration = 0;
+            clear();
         }
 
     }

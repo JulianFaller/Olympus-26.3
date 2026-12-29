@@ -24,10 +24,13 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.List;
 
@@ -125,7 +128,7 @@ public final class Powers {
                     seat.putLong("rage", until);
                     seat.putLong("limit", until + CONFIG.ultimateDuration.get() * 20L);
                 }
-                case POSEIDON -> data.wave = new Tsunami(player);
+                case POSEIDON -> data.waves.add(new Tsunami(player));
                 case HADES -> {
                     int count = CONFIG.hadesArmyCount.get();
                     int durationTicks = CONFIG.hadesArmySeconds.get() * 20;
@@ -193,6 +196,19 @@ public final class Powers {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void blockKronosShield(LivingShieldBlockEvent event) {
+        if (event.getDamageSource().getEntity() instanceof Kronos) {
+            event.setBlocked(false);
+        }
+    }
+
+    @SubscribeEvent
+    public static void tickWaves(ServerTickEvent.Post event) {
+        var data = Pantheon.get(event.getServer());
+        data.waves.removeIf(wave -> !wave.tick());
+    }
+
     static void tick(ServerPlayer player, God god, CompoundTag seat) {
         long now = player.level().getGameTime();
         if (god == God.ARES) {
@@ -202,10 +218,6 @@ public final class Powers {
                 if (active && !attribute.hasModifier(RAGE.id())) attribute.addTransientModifier(RAGE);
                 if (!active && attribute.hasModifier(RAGE.id())) attribute.removeModifier(RAGE.id());
             }
-        }
-        if (god == God.POSEIDON) {
-            var data = Pantheon.of(player);
-            if (data.wave != null && !data.wave.tick(player)) data.wave = null;
         }
         if (god == God.ZEUS && seat.getLongOr("storm", 0) > now) {
             long elapsed = now - seat.getLongOr("stormStart", now);

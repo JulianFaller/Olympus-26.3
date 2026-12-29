@@ -31,14 +31,14 @@ public final class OlympusEntities {
     public static final DeferredRegister.Entities ENTITIES = DeferredRegister.createEntities(Olympus.MOD_ID);
 
     public static final DeferredHolder<EntityType<?>, EntityType<CerberusEntity>> CERBERUS = ENTITIES.registerEntityType(
-            "cerberus", CerberusEntity::new, MobCategory.CREATURE, builder -> builder.sized(1.2F, 1.4F).clientTrackingRange(10));
+            "cerberus", CerberusEntity::new, MobCategory.CREATURE, builder -> builder.sized(1.2F, 1.4F).clientTrackingRange(10).noLootTable());
 
     public static final DeferredHolder<EntityType<?>, EntityType<Kronos>> KRONOS = ENTITIES.registerEntityType(
-            "kronos", Kronos::new, MobCategory.MONSTER, builder -> builder.sized(0.7F, 2.4F).fireImmune().clientTrackingRange(12));
+            "kronos", Kronos::new, MobCategory.MONSTER, builder -> builder.sized(0.7F, 2.4F).fireImmune().clientTrackingRange(12).noLootTable().notInPeaceful());
     public static final DeferredHolder<EntityType<?>, EntityType<MinotaurEntity>> MINOTAUR = ENTITIES.registerEntityType(
-            "minotaur", MinotaurEntity::new, MobCategory.MONSTER, builder -> builder.sized(1.6F, 2.85F).clientTrackingRange(10));
+            "minotaur", MinotaurEntity::new, MobCategory.MONSTER, builder -> builder.sized(1.6F, 2.85F).clientTrackingRange(10).notInPeaceful());
     public static final DeferredHolder<EntityType<?>, EntityType<PegasusEntity>> PEGASUS = ENTITIES.registerEntityType(
-            "pegasus", PegasusEntity::new, MobCategory.CREATURE, builder -> builder.sized(1.4F, 1.65F).passengerAttachments(1.4F).clientTrackingRange(12).updateInterval(1));
+            "pegasus", PegasusEntity::new, MobCategory.CREATURE, builder -> builder.sized(1.4F, 1.65F).passengerAttachments(1.4F).clientTrackingRange(12).updateInterval(1).noLootTable());
 
     public static final DeferredHolder<EntityType<?>, EntityType<CursedHopliteEntity>> CURSED_HOPLITE = ENTITIES.registerEntityType(
             "cursed_hoplite", CursedHopliteEntity::new, MobCategory.MONSTER, builder -> builder.sized(0.75F, 1.98F).eyeHeight(1.7F).clientTrackingRange(12).notInPeaceful());

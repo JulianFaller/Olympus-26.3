@@ -6,6 +6,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
@@ -24,13 +26,19 @@ final class SoulPrison {
         this.captive = captive;
         center = captive.position();
         remaining = OlympusConfig.INSTANCE.kronosPrisonSeconds.get() * 20;
-        captive.playSound(SoundEvents.CHAIN_PLACE, 2, 0.6F);
+        captive.level().playSound(null, captive.getX(), captive.getY(), captive.getZ(), SoundEvents.CHAIN_PLACE, SoundSource.HOSTILE, 2, 0.6F);
+    }
+
+    void cancel(Kronos boss, ServerLevel level) {
+        release(boss, level, false);
     }
 
     boolean tick(Kronos boss, ServerLevel level) {
-        if (captive.level() != level || captive.isRemoved() || !boss.eligible(captive) || captive.isPassenger()
-                || !level.noBlockCollision(captive, captive.getBoundingBox().move(center.subtract(captive.position())))) {
+        if (captive.level() != level || captive.isRemoved() || !boss.eligible(captive)) {
             return false;
+        }
+        if (captive.isPassenger()) {
+            captive.stopRiding();
         }
         boolean hasAlly = false;
         ServerPlayer helper = null;
@@ -45,7 +53,12 @@ final class SoulPrison {
 
         if (captive.distanceToSqr(center) > 0.25) {
             captive.setDeltaMovement(Vec3.ZERO);
-            captive.teleportTo(center.x, center.y, center.z);
+            if (level.noBlockCollision(captive, captive.getBoundingBox().move(center.subtract(captive.position())))) {
+                captive.teleportTo(center.x, center.y, center.z);
+            } else {
+                captive.hurtServer(level, boss.abilityDamage(DamageTypes.MOB_ATTACK), OlympusConfig.INSTANCE.kronosPrisonDamage.get());
+                return release(boss, level, true);
+            }
         }
         if (helper == null || !helper.getUUID().equals(rescuer)) progress = 0;
         rescuer = helper == null ? null : helper.getUUID();
@@ -58,12 +71,12 @@ final class SoulPrison {
             }
         }
         if (--remaining > 0) return true;
-        captive.hurtServer(level, boss.damageSources().mobAttack(boss), OlympusConfig.INSTANCE.kronosPrisonDamage.get());
+        captive.hurtServer(level, boss.abilityDamage(DamageTypes.MOB_ATTACK), OlympusConfig.INSTANCE.kronosPrisonDamage.get());
         return release(boss, level, true);
     }
 
     private boolean release(Kronos boss, ServerLevel level, boolean expired) {
-        captive.playSound(SoundEvents.CHAIN_BREAK, 2, expired ? 0.5F : 1.5F);
+        level.playSound(null, center.x, center.y, center.z, SoundEvents.CHAIN_BREAK, SoundSource.HOSTILE, 2, expired ? 0.5F : 1.5F);
         level.sendParticles(expired ? ParticleTypes.SOUL : ParticleTypes.TOTEM_OF_UNDYING,
                 center.x, center.y + 1, center.z, 42, 0.5, 0.8, 0.5, 0.12);
         var message = Component.translatable(expired ? "ascent.kronos.expired" : "ascent.kronos.freed", captive.getName());

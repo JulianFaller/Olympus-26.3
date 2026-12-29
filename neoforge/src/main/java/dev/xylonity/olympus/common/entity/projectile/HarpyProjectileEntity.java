@@ -150,13 +150,10 @@ public final class HarpyProjectileEntity extends Projectile {
     @Override
     protected void onDeflection(final boolean byAttack) {
         super.onDeflection(byAttack);
-        if (byAttack) {
-            entityData.set(TARGET_ID, -1);
-            final Vec3 movement = getDeltaMovement();
-            if (movement.lengthSqr() > 1.0E-6D) {
-                setDeltaMovement(movement.normalize().scale(SPEED));
-            }
-
+        entityData.set(TARGET_ID, -1);
+        final Vec3 movement = getDeltaMovement();
+        if (movement.lengthSqr() > 1.0E-6D) {
+            setDeltaMovement(movement.normalize().scale(SPEED));
         }
 
     }

@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.jspecify.annotations.NonNull;
@@ -49,7 +48,7 @@ public final class SpearOfAresEntityRenderer extends EntityRenderer<SpearOfAresE
     @Override
     protected int getBlockLightLevel(final SpearOfAresEntity entity, final @NonNull BlockPos blockPos) {
         // No black overlay
-        return entity.isInWall() ? LightCoordsUtil.FULL_SKY : super.getBlockLightLevel(entity, blockPos);
+        return entity.isInWall() ? 15 : super.getBlockLightLevel(entity, blockPos);
     }
 
     @Override

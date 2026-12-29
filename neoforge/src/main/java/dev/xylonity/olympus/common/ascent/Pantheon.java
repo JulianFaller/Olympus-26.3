@@ -13,7 +13,7 @@ public final class Pantheon extends SavedData {
     public static final SavedDataType<Pantheon> TYPE = new SavedDataType<>(Olympus.of("pantheon"),
             () -> new Pantheon(new CompoundTag()), CompoundTag.CODEC.xmap(Pantheon::new, data -> data.root.copy()));
     private final CompoundTag root;
-    Tsunami wave;
+    final java.util.List<Tsunami> waves = new java.util.ArrayList<>();
     // Confirmations are deliberately short lived and never survive a world reload.
     record Warning(int count, long expires) {}
     final java.util.Map<UUID, Warning> warnings = new java.util.HashMap<>();
@@ -53,7 +53,7 @@ public final class Pantheon extends SavedData {
 
     public void release(God god) {
         warnings.clear();
-        if (god == God.POSEIDON) wave = null;
+        if (god == God.POSEIDON) waves.clear();
         root.remove(god.id());
         setDirty();
     }

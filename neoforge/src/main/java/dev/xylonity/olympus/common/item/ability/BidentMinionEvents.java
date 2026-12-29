@@ -8,6 +8,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
@@ -30,6 +31,13 @@ public final class BidentMinionEvents {
     }
 
     @SubscribeEvent
+    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        if (!event.getLevel().isClientSide() && BidentMinionAbility.isMinion(event.getEntity())) {
+            BidentMinionAbility.onMinionJoinLevel(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent
     public static void onEntityLeaveLevel(EntityLeaveLevelEvent event) {
         if (BidentMinionAbility.isMinion(event.getEntity())) {
             BidentMinionAbility.onMinionRemoved(event.getEntity());
@@ -45,15 +53,22 @@ public final class BidentMinionEvents {
     }
 
     @SubscribeEvent
+    public static void onEntityTickPre(EntityTickEvent.Pre event) {
+        if (event.getEntity() instanceof Mob mob && BidentMinionAbility.isMinion(mob)) {
+            BidentMinionAbility.syncTarget(mob);
+        }
+    }
+
+    @SubscribeEvent
     public static void onEntityTick(EntityTickEvent.Post event) {
         if (event.getEntity() instanceof Mob mob) BidentMinionAbility.tickMinion(mob);
     }
 
     @SubscribeEvent
     public static void onTargetChange(LivingChangeTargetEvent event) {
-        if (event.getEntity() instanceof CerberusEntity
+        if (event.getEntity() instanceof CerberusEntity cerberus
                 && event.getNewAboutToBeSetTarget() != null
-                && BidentMinionAbility.isMinion(event.getNewAboutToBeSetTarget())) {
+                && BidentMinionAbility.isAlliedMinion(cerberus, event.getNewAboutToBeSetTarget())) {
             event.setNewAboutToBeSetTarget(null);
             return;
         }

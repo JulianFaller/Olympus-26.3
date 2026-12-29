@@ -29,12 +29,12 @@ public class HarpyRetreatGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return hasLiveTarget() && isInFlightState();
+        return !harpy.isStunned() && hasLiveTarget() && isInFlightState();
     }
 
     @Override
     public boolean canContinueToUse() {
-        return hasLiveTarget() && isInFlightState();
+        return !harpy.isStunned() && hasLiveTarget() && isInFlightState();
     }
 
     @Override

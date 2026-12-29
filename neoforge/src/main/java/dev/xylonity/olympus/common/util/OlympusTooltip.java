@@ -4,9 +4,9 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextColor;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 /// Fast wrapper for tooltip building in the same format a lot of items use
 public class OlympusTooltip {
@@ -29,7 +29,7 @@ public class OlympusTooltip {
 
         tooltip.accept(Component.empty());
 
-        if (!Minecraft.getInstance().hasShiftDown()) {
+        if (!isShiftDown()) {
             final Component shift = Component.literal("[Shift]").withStyle(ChatFormatting.GRAY);
             tooltip.accept(Component.translatable("tooltip.olympus.hold_shift", shift)
                     .withStyle(ChatFormatting.DARK_GRAY));
@@ -52,7 +52,7 @@ public class OlympusTooltip {
             tooltip.accept(Component.translatable("tooltip.olympus.properties")
                     .withStyle(ChatFormatting.DARK_GRAY));
             for (final Property property : ability.properties()) {
-                final Component value = Component.literal(property.value())
+                final Component value = property.value().copy()
                         .withStyle(style -> style.withColor(TextColor.fromRgb(0xF5C97B)));
                 tooltip.accept(Component.literal("  ● ").withStyle(ChatFormatting.DARK_GRAY)
                         .append(Component.translatable(key(itemKey, "properties." + property.name()), value)
@@ -68,7 +68,26 @@ public class OlympusTooltip {
     }
 
     public static Property property(final String name, final String value) {
+        return new Property(name, Component.literal(value));
+    }
+
+    public static Property property(final String name, final Component value) {
         return new Property(name, value);
+    }
+
+    public static String enabled(final boolean flag) {
+        return flag ? "✓" : "✗";
+    }
+
+    public static String roman(final int level) {
+        return switch (level) {
+            case 1 -> "I";
+            case 2 -> "II";
+            case 3 -> "III";
+            case 4 -> "IV";
+            case 5 -> "V";
+            default -> Integer.toString(level);
+        };
     }
 
     public static String number(final double value) {
@@ -87,6 +106,19 @@ public class OlympusTooltip {
         return "tooltip.olympus." + itemKey + "." + suffix;
     }
 
+    private static boolean isShiftDown() {
+        if (!FMLEnvironment.getDist().isClient()) {
+            return false;
+        }
+        return ClientOnly.isShiftDown();
+    }
+
+    private static final class ClientOnly {
+        private static boolean isShiftDown() {
+            return net.minecraft.client.Minecraft.getInstance().hasShiftDown();
+        }
+    }
+
     public record Ability(
             int number,
             List<Property> properties
@@ -96,7 +128,7 @@ public class OlympusTooltip {
 
     public record Property(
             String name,
-            String value
+            Component value
     ) {
         ;;
     }

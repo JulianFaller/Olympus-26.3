@@ -27,7 +27,7 @@ public final class PetrifiedEffect extends MobEffect {
         if (target instanceof net.minecraft.world.entity.Mob mob) mob.getNavigation().stop();
         target.stopUsingItem();
         if (target.isFallFlying()) target.stopFallFlying();
-        target.playSound(SoundEvents.STONE_BREAK, 1, 0.6F);
+        level.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.STONE_BREAK, target.getSoundSource(), 1.0F, 0.6F);
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.STONE.defaultBlockState()),
                 target.getX(), target.getY(0.5), target.getZ(), 40, 0.35, 0.7, 0.35, 0.1);
         return true;

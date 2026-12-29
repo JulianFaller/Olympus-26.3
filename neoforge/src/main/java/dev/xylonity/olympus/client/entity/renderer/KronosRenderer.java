@@ -1,13 +1,11 @@
 package dev.xylonity.olympus.client.entity.renderer;
 
-import com.geckolib.renderer.GeoEntityRenderer;
 import dev.xylonity.olympus.common.ascent.Kronos;
 import dev.xylonity.olympus.registry.OlympusEntities;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.core.BlockPos;
 
-public final class KronosRenderer extends GeoEntityRenderer<Kronos, EntityRenderState> {
+public final class KronosRenderer extends OlympusGeoEntityRenderer<Kronos> {
     public KronosRenderer(EntityRendererProvider.Context context) {
         super(context, OlympusEntities.KRONOS.get());
     }

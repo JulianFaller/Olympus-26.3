@@ -20,6 +20,10 @@ public final class OlympusAttachments {
             ATTACHMENTS.register("petrified", () -> AttachmentType.builder(() -> false)
                     .sync(ByteBufCodecs.BOOL).build());
 
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> HADES_INVISIBLE =
+            ATTACHMENTS.register("hades_invisible", () -> AttachmentType.builder(() -> false)
+                    .sync(ByteBufCodecs.BOOL).build());
+
     // Transient. Only transitions between gliding and powered flight need a network update.
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> ICARUS_THRUST =
             ATTACHMENTS.register("icarus_thrust", () -> AttachmentType.builder(() -> false)

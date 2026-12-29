@@ -24,6 +24,7 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -37,6 +38,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -141,6 +143,7 @@ public final class HydraEntity extends Monster implements GeoEntity {
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
+        bar.setName(getDisplayName());
         int heads = Math.clamp(input.getIntOr("HydraHeads", INITIAL_HEADS), 1, MAX_HEADS);
         entityData.set(HEADS, heads);
         peakHeads = Math.clamp(input.getIntOr("HydraPeakHeads", Math.max(INITIAL_HEADS, heads)),
@@ -201,9 +204,27 @@ public final class HydraEntity extends Monster implements GeoEntity {
     }
 
     @Override
+    public void setCustomName(@Nullable Component name) {
+        super.setCustomName(name);
+        bar.setName(getDisplayName());
+    }
+
+    @Override
     public void stopSeenByPlayer(ServerPlayer player) {
         super.stopSeenByPlayer(player);
         bar.removePlayer(player);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        bar.removeAllPlayers();
+        super.die(source);
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        bar.removeAllPlayers();
+        super.remove(reason);
     }
 
     public float clampHeadDamage(DamageSource source, float damage) {
@@ -236,12 +257,19 @@ public final class HydraEntity extends Monster implements GeoEntity {
         super.tick();
         if (!(level() instanceof ServerLevel level)) return;
         if (tickCount % 10 == 0) {
-            for (var player : level.players()) {
-                if (isAlive() && !isNoAi() && distanceToSqr(player) <= 2304) bar.addPlayer(player);
-                else bar.removePlayer(player);
+            for (var player : List.copyOf(bar.getPlayers())) {
+                if (player.isRemoved() || player.level() != level || !isAlive() || isNoAi() || distanceToSqr(player) > 2304) {
+                    bar.removePlayer(player);
+                }
+            }
+            if (isAlive() && !isNoAi()) {
+                for (var player : level.players()) {
+                    if (distanceToSqr(player) <= 2304) bar.addPlayer(player);
+                }
             }
         }
         if (!isAlive()) {
+            if (windup > 0) resetCast();
             bar.setProgress(0.0F);
             return;
         }
@@ -270,7 +298,8 @@ public final class HydraEntity extends Monster implements GeoEntity {
             severHead(level, onFire);
         }
         bar.setProgress(getHealth() / getMaxHealth());
-        if (isNoAi() || hasEffect(OlympusMobEffects.PETRIFIED) || !(getTarget() instanceof Player target) || !eligible(target)) {
+        if (isNoAi() || hasEffect(OlympusMobEffects.PETRIFIED) || hasEffect(OlympusMobEffects.LIGHTNING_STUN)
+                || !(getTarget() instanceof Player target) || !eligible(target)) {
             if (windup > 0) resetCast();
             return;
         }

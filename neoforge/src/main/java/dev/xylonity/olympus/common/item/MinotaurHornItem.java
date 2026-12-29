@@ -4,6 +4,7 @@ import dev.xylonity.olympus.registry.OlympusEntities;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -36,7 +37,7 @@ public final class MinotaurHornItem extends Item {
             }
             player.getItemInHand(hand).consume(1, player);
             player.getOffhandItem().consume(1, player);
-            player.playSound(SoundEvents.HORSE_AMBIENT, 1, 1);
+            server.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.HORSE_AMBIENT, SoundSource.PLAYERS, 1.0F, 1.0F);
         }
         return InteractionResult.SUCCESS;
     }

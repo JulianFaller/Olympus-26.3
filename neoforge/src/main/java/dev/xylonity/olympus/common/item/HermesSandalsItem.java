@@ -102,6 +102,7 @@ public final class HermesSandalsItem extends Item implements ICurioItem {
 
         // Normal jump, 1 less jump
         player.getPersistentData().putInt(TAG_EXTRA_JUMPS, remainingJumps - 1);
+        player.resetFallDistance();
         player.jumpFromGround();
 
         // particles and sound

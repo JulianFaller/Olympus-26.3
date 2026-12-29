@@ -43,6 +43,7 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -118,15 +119,15 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
     public static void updateSpecialFall(final ServerPlayer player) {
         // If the player is executing the special ability
         if (isActiveFallActive(player)) {
-            // On ground hit
-            if (player.onGround()) {
-                finishActiveFallAbility(player);
+            // Cancel if the player enters an invalid state or stops holding an allowed Spear of Ares
+            if (cannotSpecialFall(player) || !isHoldingAllowedSpear(player)) {
+                player.getPersistentData().remove(TAG_PLAYER_SPECIAL_FALL);
                 return;
             }
 
-            // On ground hit (if it's water or if the player starts flying), the ability is canceled
-            if (player.isInWater() || player.isFallFlying() || player.getAbilities().flying) {
-                player.getPersistentData().remove(TAG_PLAYER_SPECIAL_FALL);
+            // On ground hit
+            if (player.onGround()) {
+                finishActiveFallAbility(player);
                 return;
             }
 
@@ -154,7 +155,7 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
 
     /// Applies the special effect of the helmet of spear (summoning spears come from the ground on ground hit on certain conditions)
     private static boolean tryActiveAbility(ServerPlayer player, double fallDistance) {
-        if (fallDistance < OlympusConfig.INSTANCE.aresSpearAbilityMinimumFallDistance.get() || !player.isShiftKeyDown() || player.isInWater() || player.isFallFlying() || player.getAbilities().flying) {
+        if (fallDistance < OlympusConfig.INSTANCE.aresSpearAbilityMinimumFallDistance.get() || !player.isShiftKeyDown() || cannotSpecialFall(player)) {
             return false;
         }
 
@@ -173,11 +174,15 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
     }
 
     private static boolean finishActiveFallAbility(final ServerPlayer player) {
-        if (!isActiveFallActive(player) || player.isInWater() || player.isFallFlying() || player.getAbilities().flying) {
+        if (!isActiveFallActive(player)) {
             return false;
         }
 
         player.getPersistentData().remove(TAG_PLAYER_SPECIAL_FALL);
+        if (cannotSpecialFall(player) || !isHoldingAllowedSpear(player)) {
+            return false;
+        }
+
         player.resetFallDistance();
 
         final ServerLevel level = player.level();
@@ -190,6 +195,40 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
         PacketDistributor.sendToPlayersNear(level, null, pos.x, pos.y, pos.z, 6, new CameraShakePayload(pos, 6, 1.1f, 30));
 
         return true;
+    }
+
+    private static boolean cannotSpecialFall(final ServerPlayer player) {
+        return !player.isAlive()
+                || player.isInWater()
+                || player.isInLava()
+                || player.isFallFlying()
+                || player.getAbilities().flying
+                || player.onClimbable()
+                || player.isPassenger()
+                || player.isSpectator()
+                || isInCobweb(player);
+    }
+
+    private static boolean isInCobweb(final ServerPlayer player) {
+        final var box = player.getBoundingBox();
+        final BlockPos min = BlockPos.containing(box.minX, box.minY, box.minZ);
+        final BlockPos max = BlockPos.containing(box.maxX, box.maxY, box.maxZ);
+        for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+            if (player.level().getBlockState(pos).is(Blocks.COBWEB)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isHoldingAllowedSpear(final ServerPlayer player) {
+        for (final InteractionHand hand : InteractionHand.values()) {
+            final ItemStack stack = player.getItemInHand(hand);
+            if (stack.is(OlympusItems.SPEAR_OF_ARES.get()) && dev.xylonity.olympus.common.ascent.Relics.allowed(player, stack)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void spawnLandingParticles(final ServerLevel level, final Vec3 center) {

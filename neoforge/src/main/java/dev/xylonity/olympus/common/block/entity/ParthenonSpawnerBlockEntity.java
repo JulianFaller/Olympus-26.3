@@ -19,6 +19,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,8 +27,9 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /// Copy of the vanilla's trial spawner full implementation wrapped here for easier backporting
@@ -39,6 +41,7 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
     private static final String TAG_TARGET_PLAYER = "target_player";
     private static final String TAG_MOB_COUNT = "mob_count";
     private static final String TAG_MOB_PREFIX = "mob_";
+    private static final String TAG_MOB_POS_PREFIX = "mob_pos_";
 
     private Mode mode = Mode.IDLE;
 
@@ -46,7 +49,7 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
     private boolean rewardDropped;
     private @Nullable UUID targetPlayer;
 
-    private final List<UUID> trackedHarpies = new ArrayList<>();
+    private final Map<UUID, BlockPos> trackedHarpies = new LinkedHashMap<>();
 
     public ParthenonSpawnerBlockEntity(final BlockPos pos, final BlockState state) {
         super(OlympusBlockEntities.PARTHENON_SPAWNER.get(), pos, state);
@@ -58,6 +61,11 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
             case IDLE -> spawner.tryActivate(level, pos, state);
             // Clears dead harpies
             case FIRST_WAVE -> {
+                if (level.getDifficulty() == Difficulty.PEACEFUL) {
+                    spawner.resetToIdle(level, pos, state);
+                    return;
+                }
+
                 spawner.removeDeadHarpies(level);
                 if (spawner.trackedHarpies.isEmpty()) {
                     spawner.mode = Mode.BETWEEN_WAVES;
@@ -68,8 +76,18 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
             }
             // Second harpies wave
             case BETWEEN_WAVES -> {
+                if (level.getDifficulty() == Difficulty.PEACEFUL) {
+                    spawner.resetToIdle(level, pos, state);
+                    return;
+                }
+
                 if (level.getGameTime() >= spawner.nextActionGameTime) {
                     spawner.spawnWave(level, pos, 2, 1);
+                    if (spawner.trackedHarpies.isEmpty()) {
+                        spawner.resetToIdle(level, pos, state);
+                        return;
+                    }
+
                     spawner.mode = Mode.SECOND_WAVE;
                     spawner.markUpdated();
                 }
@@ -77,6 +95,11 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
             }
             // Clears dead harpies
             case SECOND_WAVE -> {
+                if (level.getDifficulty() == Difficulty.PEACEFUL) {
+                    spawner.resetToIdle(level, pos, state);
+                    return;
+                }
+
                 spawner.removeDeadHarpies(level);
                 if (spawner.trackedHarpies.isEmpty()) {
                     spawner.beginReward(level, pos, state);
@@ -119,7 +142,28 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
         level.playSound(null, pos, SoundEvents.TRIAL_SPAWNER_OPEN_SHUTTER, SoundSource.BLOCKS, 1.0F, 1.0F);
 
         spawnWave(level, pos, 2, 0);
+        if (trackedHarpies.isEmpty()) {
+            resetToIdle(level, pos, state);
+            return;
+        }
 
+        markUpdated();
+    }
+
+    private void resetToIdle(final ServerLevel level, final BlockPos pos, final BlockState state) {
+        for (final UUID uuid : trackedHarpies.keySet()) {
+            final Entity entity = level.getEntity(uuid);
+            if (entity instanceof HarpyEntity harpy && harpy.isAlive()) {
+                harpy.discard();
+            }
+        }
+
+        trackedHarpies.clear();
+        mode = Mode.IDLE;
+        nextActionGameTime = 0;
+        rewardDropped = false;
+        targetPlayer = null;
+        setVisualState(level, pos, state, false, false);
         markUpdated();
     }
 
@@ -158,7 +202,7 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
             return;
         }
 
-        trackedHarpies.add(harpy.getUUID());
+        trackedHarpies.put(harpy.getUUID(), harpy.blockPosition());
         level.sendParticles(ParticleTypes.POOF, x, y + harpy.getBbHeight() * 0.5D, z, 24, 0.35D, 0.45D, 0.35D, 0.08D);
         level.playSound(null, x, y, z, SoundEvents.TRIAL_SPAWNER_SPAWN_MOB, SoundSource.BLOCKS, 1.0F, 1.0F);
     }
@@ -172,10 +216,25 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
     }
 
     private void removeDeadHarpies(final ServerLevel level) {
-        final boolean changed = trackedHarpies.removeIf(uuid -> {
-            final Entity entity = level.getEntity(uuid);
-            return !(entity instanceof HarpyEntity harpy) || !harpy.isAlive();
-        });
+        boolean changed = false;
+        final Iterator<Map.Entry<UUID, BlockPos>> iterator = trackedHarpies.entrySet().iterator();
+        while (iterator.hasNext()) {
+            final Map.Entry<UUID, BlockPos> entry = iterator.next();
+            final Entity entity = level.getEntity(entry.getKey());
+            if (entity instanceof HarpyEntity harpy) {
+                if (!harpy.isAlive()) {
+                    iterator.remove();
+                    changed = true;
+                }
+                else {
+                    entry.setValue(harpy.blockPosition());
+                }
+            }
+            else if (entity != null || level.isPositionTickingWithEntitiesLoaded(ChunkPos.pack(entry.getValue()))) {
+                iterator.remove();
+                changed = true;
+            }
+        }
 
         if (changed) {
             markUpdated();
@@ -223,7 +282,10 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
         dropReward(level, pos, new ItemStack(Items.IRON_INGOT, 5 + random.nextInt(6)));
         dropReward(level, pos, new ItemStack(Items.EMERALD, 1 + random.nextInt(3)));
         dropReward(level, pos, new ItemStack(Items.EXPERIENCE_BOTTLE, 2 + random.nextInt(4)));
-        dropReward(level, pos, new ItemStack(Items.DIAMOND, random.nextInt(2)));
+        final int diamonds = random.nextInt(2);
+        if (diamonds > 0) {
+            dropReward(level, pos, new ItemStack(Items.DIAMOND, diamonds));
+        }
         if (random.nextFloat() < 0.35F) {
             dropReward(level, pos, new ItemStack(Items.GOLDEN_APPLE));
         }
@@ -231,6 +293,10 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
     }
 
     private static void dropReward(final ServerLevel level, final BlockPos pos, final ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+
         Block.popResource(level, pos.above(), stack);
         level.sendParticles(ParticleTypes.POOF, pos.getX() + 0.5D, pos.getY() + 1.15D, pos.getZ() + 0.5D, 8, 0.2D, 0.15D, 0.2D, 0.04D);
         level.playSound(null, pos, SoundEvents.TRIAL_SPAWNER_EJECT_ITEM, SoundSource.BLOCKS, 0.9F, 1.0F);
@@ -268,7 +334,8 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
         for (int index = 0; index < mobCount; index++) {
             final UUID uuid = parseUuid(input.getStringOr(TAG_MOB_PREFIX + index, ""));
             if (uuid != null) {
-                trackedHarpies.add(uuid);
+                final BlockPos lastPos = input.getLong(TAG_MOB_POS_PREFIX + index).map(BlockPos::of).orElse(worldPosition);
+                trackedHarpies.put(uuid, lastPos);
             }
 
         }
@@ -286,8 +353,11 @@ public final class ParthenonSpawnerBlockEntity extends BlockEntity {
         }
 
         output.putInt(TAG_MOB_COUNT, trackedHarpies.size());
-        for (int index = 0; index < trackedHarpies.size(); index++) {
-            output.putString(TAG_MOB_PREFIX + index, trackedHarpies.get(index).toString());
+        int index = 0;
+        for (final Map.Entry<UUID, BlockPos> entry : trackedHarpies.entrySet()) {
+            output.putString(TAG_MOB_PREFIX + index, entry.getKey().toString());
+            output.putLong(TAG_MOB_POS_PREFIX + index, entry.getValue().asLong());
+            index++;
         }
 
     }

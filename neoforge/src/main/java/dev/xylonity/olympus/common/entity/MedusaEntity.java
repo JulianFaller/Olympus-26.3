@@ -22,6 +22,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -36,7 +38,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
 public final class MedusaEntity extends Monster implements GeoEntity {
@@ -115,6 +119,7 @@ public final class MedusaEntity extends Monster implements GeoEntity {
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
+        bar.setName(getDisplayName());
         if (input.getBooleanOr("MaskBroken", false)) breakMask();
     }
 
@@ -138,9 +143,27 @@ public final class MedusaEntity extends Monster implements GeoEntity {
     }
 
     @Override
+    public void setCustomName(@Nullable Component name) {
+        super.setCustomName(name);
+        bar.setName(getDisplayName());
+    }
+
+    @Override
     public void stopSeenByPlayer(ServerPlayer player) {
         super.stopSeenByPlayer(player);
         bar.removePlayer(player);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        bar.removeAllPlayers();
+        super.die(source);
+    }
+
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        bar.removeAllPlayers();
+        super.remove(reason);
     }
 
     private boolean eligible(Player player) {
@@ -154,12 +177,21 @@ public final class MedusaEntity extends Monster implements GeoEntity {
         if (!(level() instanceof ServerLevel level)) return;
         bar.setProgress(getHealth() / getMaxHealth());
         if (tickCount % 10 == 0) {
-            for (var player : level.players()) {
-                if (isAlive() && !isNoAi() && distanceToSqr(player) <= 1600) bar.addPlayer(player);
-                else bar.removePlayer(player);
+            for (var player : List.copyOf(bar.getPlayers())) {
+                if (player.isRemoved() || player.level() != level || !isAlive() || isNoAi() || distanceToSqr(player) > 1600) {
+                    bar.removePlayer(player);
+                }
+            }
+            if (isAlive() && !isNoAi()) {
+                for (var player : level.players()) {
+                    if (distanceToSqr(player) <= 1600) bar.addPlayer(player);
+                }
             }
         }
-        if (!isAlive() || isNoAi() || hasEffect(OlympusMobEffects.PETRIFIED)) return;
+        if (!isAlive() || isNoAi() || hasEffect(OlympusMobEffects.PETRIFIED) || hasEffect(OlympusMobEffects.LIGHTNING_STUN)) {
+            if (remaining > 0 || entityData.get(CAST) != IDLE) finishCast();
+            return;
+        }
         if (!isEnraged() && getHealth() <= getMaxHealth() * 0.5F) {
             breakMask();
             playSound(SoundEvents.AMETHYST_BLOCK_BREAK, 2, 0.65F);

@@ -9,7 +9,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -17,6 +16,7 @@ import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import java.util.function.Consumer;
 
 /** Ares' shield uses Minecraft's native shield blocking behaviour. */
@@ -35,12 +35,12 @@ public final class AresShieldItem extends ShieldItem {
                         OlympusTooltip.property("knockback_immunity", "✓")
                 ),
                 OlympusTooltip.ability(2,
-                        OlympusTooltip.property("strength", Integer.toString(OlympusConfig.INSTANCE.aresShieldStrengthLevel.get())),
+                        OlympusTooltip.property("strength", OlympusTooltip.roman(OlympusConfig.INSTANCE.aresShieldStrengthLevel.get())),
                         OlympusTooltip.property("duration", OlympusTooltip.seconds(OlympusConfig.INSTANCE.aresShieldStrengthSeconds.get()))
                 ),
                 OlympusTooltip.ability(3,
                         OlympusTooltip.property("health", OlympusTooltip.number(OlympusConfig.INSTANCE.aresShieldTotemHealth.get().doubleValue() / 2.0D)),
-                        OlympusTooltip.property("repair", "Goldblock")
+                        OlympusTooltip.property("repair", Blocks.GOLD_BLOCK.getName())
                 ));
     }
 
@@ -56,8 +56,8 @@ public final class AresShieldItem extends ShieldItem {
     }
 
     public static boolean tryActivateTotem(final ServerPlayer player) {
-        final ItemStack shield = getHeldShield(player);
-        if (!isCharged(shield) || !dev.xylonity.olympus.common.ascent.Relics.allowed(player, shield)) {
+        final ItemStack shield = getUsableTotemShield(player);
+        if (shield.isEmpty()) {
             return false;
         }
 
@@ -67,17 +67,15 @@ public final class AresShieldItem extends ShieldItem {
         return true;
     }
 
-    private static ItemStack getHeldShield(final LivingEntity entity) {
-        if (isShield(entity.getMainHandItem())) {
-            return entity.getMainHandItem();
+    private static ItemStack getUsableTotemShield(final ServerPlayer player) {
+        final ItemStack mainHand = player.getMainHandItem();
+        if (isCharged(mainHand) && dev.xylonity.olympus.common.ascent.Relics.allowed(player, mainHand)) {
+            return mainHand;
         }
-        if (isShield(entity.getOffhandItem())) {
-            return entity.getOffhandItem();
+        final ItemStack offHand = player.getOffhandItem();
+        if (isCharged(offHand) && dev.xylonity.olympus.common.ascent.Relics.allowed(player, offHand)) {
+            return offHand;
         }
         return ItemStack.EMPTY;
-    }
-
-    private static boolean isShield(final ItemStack stack) {
-        return stack.is(OlympusItems.ARES_SHIELD.get());
     }
 }

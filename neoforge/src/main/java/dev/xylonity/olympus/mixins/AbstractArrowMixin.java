@@ -104,7 +104,7 @@ public abstract class AbstractArrowMixin implements ArtemisArrow {
 
             // Heal and sound
             pet.heal(damage * OlympusConfig.INSTANCE.artemisBowTamedHealingMultiplier.get().floatValue());
-            player.level().playSound(null, pet.blockPosition(), SoundEvents.AMETHYST_BLOCK_FALL, SoundSource.AMBIENT, 1, 1.5F);
+            level.playSound(null, pet.blockPosition(), SoundEvents.AMETHYST_BLOCK_FALL, SoundSource.AMBIENT, 1, 1.5F);
 
             // Particles
             final double y = pet.getY() + pet.getBbHeight() * 0.5D;

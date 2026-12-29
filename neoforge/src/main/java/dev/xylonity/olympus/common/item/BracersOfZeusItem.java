@@ -1,5 +1,6 @@
 package dev.xylonity.olympus.common.item;
 
+import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.common.util.OlympusTooltip;
 import dev.xylonity.olympus.network.payload.CameraShakePayload;
@@ -72,7 +73,8 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
     /// Applies the special effect of the bracers (thunder damage)
     public static void tryActivateAbility(Mob firstTarget, ServerPlayer player, DamageSource triggeringSource, float healthDamage) {
         // Only applied by the bracers damage type
-        if (!(firstTarget.level() instanceof ServerLevel level) || triggeringSource.is(OlympusDamageTypes.LIGHTNING) || healthDamage <= 0) {
+        if (!(firstTarget.level() instanceof ServerLevel level) || triggeringSource.is(OlympusDamageTypes.LIGHTNING) || healthDamage <= 0
+                || BidentMinionAbility.isAlliedEntity(player, firstTarget)) {
             return;
         }
 
@@ -107,8 +109,7 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
         final int chainJumps = OlympusConfig.INSTANCE.zeusBracersChainJumps.get();
         for (int jump = 0; jump < chainJumps; jump++) {
             final Mob next = findNextTarget(level, player, current, struckEntities);
-            // Instance checking also checks if the instance is not null, so double condition here
-            if (!(next instanceof Enemy)) {
+            if (next == null) {
                 break;
             }
 
@@ -124,7 +125,10 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
 
     private static Mob findNextTarget(ServerLevel level, ServerPlayer player, Mob origin, Set<Integer> struckEntities) {
         return level.getEntitiesOfClass(Mob.class, origin.getBoundingBox().inflate(OlympusConfig.INSTANCE.zeusBracersChainRange.get()),
-                        mob -> mob.isAlive() && !struckEntities.contains(mob.getId()) && !player.isAlliedTo(mob)
+                        mob -> mob instanceof Enemy
+                                && mob.isAlive()
+                                && !struckEntities.contains(mob.getId())
+                                && !BidentMinionAbility.isAlliedEntity(player, mob)
                 )
                 .stream()
                 .min(Comparator.comparingDouble(origin::distanceToSqr))

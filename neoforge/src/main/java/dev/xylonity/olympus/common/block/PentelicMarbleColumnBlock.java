@@ -8,7 +8,9 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -49,9 +51,32 @@ public final class PentelicMarbleColumnBlock extends RotatedPillarBlock {
         return updatePart(state, level, pos);
     }
 
+    @Override
+    protected @NonNull BlockState rotate(final BlockState state, final Rotation rotation) {
+        final Direction rotated = rotation.rotate(getForwardDirection(state));
+        return state
+                .setValue(AXIS, rotated.getAxis())
+                .setValue(REVERSED, rotated.getAxisDirection() == Direction.AxisDirection.NEGATIVE);
+    }
+
+    @Override
+    protected @NonNull BlockState mirror(final BlockState state, final Mirror mirror) {
+        final Direction mirrored = mirror.mirror(getForwardDirection(state));
+        return state
+                .setValue(AXIS, mirrored.getAxis())
+                .setValue(REVERSED, mirrored.getAxisDirection() == Direction.AxisDirection.NEGATIVE);
+    }
+
+    private static Direction getForwardDirection(final BlockState state) {
+        return Direction.fromAxisAndDirection(
+                state.getValue(AXIS),
+                state.getValue(REVERSED) ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE
+        );
+    }
+
     private static BlockState updatePart(final BlockState state, final LevelReader level, final BlockPos pos) {
         final Direction.Axis axis = state.getValue(AXIS);
-        final Direction forward = Direction.fromAxisAndDirection(axis, state.getValue(REVERSED) ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE);
+        final Direction forward = getForwardDirection(state);
         final Direction backward = forward.getOpposite();
         final boolean connectedBackward = connects(level.getBlockState(pos.relative(backward)), axis);
         final boolean connectedForward = connects(level.getBlockState(pos.relative(forward)), axis);

@@ -1,10 +1,10 @@
 package dev.xylonity.olympus.client.item.renderer;
 
-import com.geckolib.animatable.GeoItem;
 import com.geckolib.cache.model.GeoQuad;
+import com.geckolib.constant.DataTickets;
+import com.geckolib.constant.dataticket.DataTicket;
 import com.geckolib.renderer.GeoItemRenderer;
 import com.geckolib.renderer.base.GeoRenderState;
-import com.geckolib.constant.DataTickets;
 import com.geckolib.renderer.base.RenderPassInfo;
 import com.geckolib.renderer.layer.builtin.CustomBoneTextureGeoLayer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -14,18 +14,21 @@ import dev.xylonity.olympus.client.texture.SpearDissolveTextures;
 import dev.xylonity.olympus.common.entity.projectile.SpearOfAresEntity;
 import dev.xylonity.olympus.common.item.SpearOfAresItem;
 import dev.xylonity.olympus.registry.OlympusRenderTypes;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import org.jspecify.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 public final class SpearOfAresItemRenderer extends GeoItemRenderer<SpearOfAresItem> {
+
+    private static final DataTicket<Boolean> CHARGING = DataTicket.create("olympus_spear_of_ares_charging", Boolean.class);
 
     public SpearOfAresItemRenderer() {
         super(new SpearOfAresModel<>());
@@ -59,29 +62,36 @@ public final class SpearOfAresItemRenderer extends GeoItemRenderer<SpearOfAresIt
         renderState.addGeckolibData(SpearOfAresModel.SPECIAL_ABILITY_CHARGED, renderData != null && SpearOfAresItem.isSpecialAbilityCharged(renderData.itemStack()));
         final float visibility = renderData != null && renderData.itemOwner() instanceof SpearOfAresEntity spear ? spear.getDissolveVisibility(partialTick) : 1;
         renderState.addGeckolibData(SpearOfAresModel.DISSOLVE_VISIBILITY, visibility);
+        boolean charging = false;
+        if (renderData != null && renderData.itemOwner() != null) {
+            final LivingEntity living = renderData.itemOwner().asLivingEntity();
+            if (living != null && living.isUsingItem() && living.getUseItem().is(animatable)) {
+                final ItemDisplayContext context = renderData.renderPerspective();
+                final boolean rightHandUsed = (living.getUsedItemHand() == InteractionHand.MAIN_HAND) == (living.getMainArm() == HumanoidArm.RIGHT);
+                charging = rightHandUsed
+                        ? (context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND || context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
+                        : (context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND);
+            }
+        }
+
+        renderState.addGeckolibData(CHARGING, charging);
     }
 
     @Override
     public void adjustRenderPose(RenderPassInfo<GeoRenderState> renderPassInfo) {
-        final LocalPlayer player = Minecraft.getInstance().player;
-        final ItemDisplayContext context = renderPassInfo.getGeckolibData(DataTickets.ITEM_RENDER_PERSPECTIVE);
-        final long stackId = renderPassInfo.getOrDefaultGeckolibData(DataTickets.ANIMATABLE_INSTANCE_ID, Long.MIN_VALUE);
-
-        if (player != null) {
-            if (player.isUsingItem() && GeoItem.getId(player.getUseItem()) == stackId) {
-                if (context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND) {
-                    renderPassInfo.poseStack().rotate(Axis.XP.rotationDegrees(180));
-                    renderPassInfo.poseStack().translate(0, -0.75, -1);
-                }
-                else if (context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) {
-                    renderPassInfo.poseStack().translate(0.5, -0.9, 0.15);
-                    renderPassInfo.poseStack().rotate(Axis.XP.rotationDegrees(-25));
-                }
-                else if (context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND) {
-                    renderPassInfo.poseStack().translate(-0.5, -0.9, 0.15);
-                    renderPassInfo.poseStack().rotate(Axis.XP.rotationDegrees(-25));
-                }
-
+        if (Boolean.TRUE.equals(renderPassInfo.getGeckolibData(CHARGING))) {
+            final ItemDisplayContext context = renderPassInfo.getGeckolibData(DataTickets.ITEM_RENDER_PERSPECTIVE);
+            if (context == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND || context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND) {
+                renderPassInfo.poseStack().rotate(Axis.XP.rotationDegrees(180));
+                renderPassInfo.poseStack().translate(0, -0.75, -1);
+            }
+            else if (context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) {
+                renderPassInfo.poseStack().translate(0.5, -0.9, 0.15);
+                renderPassInfo.poseStack().rotate(Axis.XP.rotationDegrees(-25));
+            }
+            else if (context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND) {
+                renderPassInfo.poseStack().translate(-0.5, -0.9, 0.15);
+                renderPassInfo.poseStack().rotate(Axis.XP.rotationDegrees(-25));
             }
 
         }

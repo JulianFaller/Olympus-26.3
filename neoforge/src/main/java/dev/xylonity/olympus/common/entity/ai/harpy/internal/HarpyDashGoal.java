@@ -63,7 +63,7 @@ public class HarpyDashGoal extends Goal {
     @Override
     public boolean canUse() {
         final LivingEntity currentTarget = harpy.getTarget();
-        if (currentTarget == null || !currentTarget.isAlive() || harpy.level().getGameTime() < cooldownEnd || !harpy.canStartSpecialAttack() || !isInFlightState() || !harpy.hasLineOfSight(currentTarget)) {
+        if (harpy.isStunned() || currentTarget == null || !currentTarget.isAlive() || harpy.level().getGameTime() < cooldownEnd || !harpy.canStartSpecialAttack() || !isInFlightState() || !harpy.hasLineOfSight(currentTarget)) {
             return false;
         }
 
@@ -73,7 +73,7 @@ public class HarpyDashGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        return harpy.isAlive() && !goalFinished && (dashLaunched || target != null && target.isAlive());
+        return harpy.isAlive() && !harpy.isStunned() && !goalFinished && isDashState() && (dashLaunched || target != null && target.isAlive());
     }
 
     @Override
@@ -115,7 +115,7 @@ public class HarpyDashGoal extends Goal {
         harpy.escapeFromBlocks();
 
         final boolean waitingForPostDash = dashLaunched && phase == Phase.ENDING;
-        if (isDashState() && !waitingForPostDash) {
+        if (isDashState() && (!waitingForPostDash || harpy.isStunned())) {
             harpy.setAttackState(HarpyEntity.STATE_IDLE);
         }
 

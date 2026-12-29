@@ -36,16 +36,18 @@ public final class AscentCommands {
         return 1;
     }
 
-    private static int claim(ServerPlayer player, God god) {
+    private static int claim(net.minecraft.commands.CommandSourceStack source, ServerPlayer player, God god) {
         boolean success = Pantheon.of(player).claim(god, player.getUUID(), player.getPlainTextName());
-        if (!success) player.sendSystemMessage(Component.translatable("ascent.taken"));
-        open(player);
-        if (success) {
-            for (var online : player.level().getServer().getPlayerList().getPlayers()) {
-                if (Pantheon.of(online).god(online.getUUID()) == null) open(online);
-            }
+        if (!success) {
+            source.sendFailure(Component.translatable("ascent.taken"));
+            if (source.getEntity() == player) open(player);
+            return 0;
         }
-        return success ? 1 : 0;
+        open(player);
+        for (var online : player.level().getServer().getPlayerList().getPlayers()) {
+            if (Pantheon.of(online).god(online.getUUID()) == null) open(online);
+        }
+        return 1;
     }
 
     private static int completeAll(net.minecraft.commands.CommandSourceStack source, java.util.Collection<ServerPlayer> players) {
@@ -68,8 +70,8 @@ public final class AscentCommands {
         var release = literal("release");
         var assign = argument("player", EntityArgument.player());
         for (God god : God.values()) {
-            choose.then(literal(god.id()).executes(c -> claim(c.getSource().getPlayerOrException(), god)));
-            assign.then(literal(god.id()).executes(c -> claim(EntityArgument.getPlayer(c, "player"), god)));
+            choose.then(literal(god.id()).executes(c -> claim(c.getSource(), c.getSource().getPlayerOrException(), god)));
+            assign.then(literal(god.id()).executes(c -> claim(c.getSource(), EntityArgument.getPlayer(c, "player"), god)));
             release.then(literal(god.id()).executes(c -> {
                 var server = c.getSource().getServer();
                 var data = Pantheon.get(server);
@@ -135,8 +137,7 @@ public final class AscentCommands {
                 player.sendSystemMessage(Component.translatable("ascent.recall_limit", god.relics.size()));
                 return 0;
             }
-            Relics.issue(player, god, index);
-            return 1;
+            return Relics.recall(player, god, index);
         })));
         root.then(literal("kronos")
                 .then(literal("summon").requires(Commands.hasPermission(Commands.LEVEL_ADMINS))

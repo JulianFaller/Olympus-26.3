@@ -156,7 +156,14 @@ public final class InstrumentsOfHephaestusItem extends Item implements ICurioIte
     }
 
     private static boolean isDamagedTool(final ItemStack stack) {
-        return stack.isDamaged() && (stack.has(DataComponents.TOOL) || stack.is(ItemTags.SPEARS));
+        return stack.isDamaged() && !isArmorItem(stack);
+    }
+
+    private static boolean isArmorItem(final ItemStack stack) {
+        return stack.is(ItemTags.HEAD_ARMOR)
+                || stack.is(ItemTags.CHEST_ARMOR)
+                || stack.is(ItemTags.LEG_ARMOR)
+                || stack.is(ItemTags.FOOT_ARMOR);
     }
 
     private static boolean isDamagedArmor(final ItemStack stack, final EquipmentSlot slot) {
@@ -166,7 +173,7 @@ public final class InstrumentsOfHephaestusItem extends Item implements ICurioIte
 
         return switch (slot) {
             case HEAD -> stack.is(ItemTags.HEAD_ARMOR);
-            case CHEST -> stack.is(ItemTags.CHEST_ARMOR);
+            case CHEST -> stack.is(ItemTags.CHEST_ARMOR) || stack.has(DataComponents.GLIDER);
             case LEGS -> stack.is(ItemTags.LEG_ARMOR);
             case FEET -> stack.is(ItemTags.FOOT_ARMOR);
             default -> false;

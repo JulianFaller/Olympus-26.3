@@ -18,6 +18,7 @@ import dev.xylonity.olympus.common.entity.ai.harpy.internal.HarpyRetreatGoal;
 import dev.xylonity.olympus.common.entity.ai.harpy.internal.HarpyMeleeGoal;
 import dev.xylonity.olympus.common.entity.ai.harpy.internal.HarpyProjectileGoal;
 import dev.xylonity.olympus.registry.OlympusEntities;
+import dev.xylonity.olympus.registry.OlympusMobEffects;
 import dev.xylonity.olympus.registry.OlympusParticles;
 import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.core.particles.ParticleOptions;
@@ -170,16 +171,39 @@ public class HarpyEntity extends Monster implements GeoEntity {
         resetFallDistance();
 
         if (!level().isClientSide()) {
+            if (noPhysics && (!isAlive() || isNoAi() || isStunned())) {
+                noPhysics = false;
+                getNavigation().stop();
+                getMoveControl().setWait();
+                setDeltaMovement(Vec3.ZERO);
+                if (getAttackState() == STATE_DASH_PREPARING || getAttackState() == STATE_DASHING || getAttackState() == STATE_DASH_ENDING) {
+                    setAttackState(STATE_IDLE);
+                }
+            }
+
             if (!noPhysics) {
                 escapeFromBlocks();
             }
 
-            if (getAttackState() == STATE_DASHING) {
+            if (getAttackState() == STATE_DASHING && isAlive() && !isStunned()) {
                 spawnFeatherParticles(1 + random.nextInt(2));
             }
 
         }
 
+    }
+
+    @Override
+    public void die(final DamageSource damageSource) {
+        if (noPhysics) {
+            noPhysics = false;
+            escapeFromBlocks();
+        }
+        super.die(damageSource);
+    }
+
+    public boolean isStunned() {
+        return hasEffect(OlympusMobEffects.LIGHTNING_STUN) || hasEffect(OlympusMobEffects.PETRIFIED);
     }
 
     @Override

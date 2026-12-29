@@ -126,7 +126,7 @@ public final class AbsorbedSoulEntity extends Entity {
     }
 
     private boolean isValidTarget(final @Nullable Player player) {
-        return player != null && !player.isSpectator() && !player.isDeadOrDying() && player.distanceToSqr(this) <= RADIUS * RADIUS;
+        return player != null && player.level() == level() && !player.isSpectator() && !player.isDeadOrDying() && player.distanceToSqr(this) <= RADIUS * RADIUS;
     }
 
     private Vec3 moveTowards(final Player targetPlayer, final Vec3 movement) {

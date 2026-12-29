@@ -58,8 +58,11 @@ public final class ArtifactSets {
     public static void tick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         boolean active = player.isAlive() && !player.isSpectator();
-        boolean thrust = active && player.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get())
-                && fly(player);
+        boolean wearingWings = player.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get());
+        boolean thrust = active && wearingWings && fly(player);
+        if ((!active || !wearingWings) && player.getPersistentData().contains(HEAT)) {
+            player.getPersistentData().remove(HEAT);
+        }
         if (thrust != player.hasData(OlympusAttachments.ICARUS_THRUST)) {
             if (thrust) player.setData(OlympusAttachments.ICARUS_THRUST, true);
             else player.removeData(OlympusAttachments.ICARUS_THRUST);
@@ -73,7 +76,8 @@ public final class ArtifactSets {
         if (heat == 0 && !player.isFallFlying()) return false;
         if (heat > 0 || high) {
             heat = Math.clamp(heat + (high ? 1 : -2), 0, max);
-            player.getPersistentData().putInt(HEAT, heat);
+            if (heat > 0) player.getPersistentData().putInt(HEAT, heat);
+            else player.getPersistentData().remove(HEAT);
         }
         if (!player.isFallFlying()) return false;
         if (heat >= max) {

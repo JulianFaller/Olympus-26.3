@@ -9,6 +9,7 @@ import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -20,6 +21,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
@@ -170,19 +174,13 @@ public final class SpearOfAresEntity extends ThrownTrident {
 
     @Override
     protected void onHitEntity(final EntityHitResult hitResult) {
-        // Registers the entity as pierced and pinned
+        // Registers the entity as pierced
         final Entity target = hitResult.getEntity();
         if (!piercedEntityIds.add(target.getId())) {
             return;
         }
 
-        pinnedEntityIds.add(target.getId());
-        newlyPinnedEntityIds.add(target.getId());
         startCollisionLifetime();
-
-        if (!pinning) {
-            beginPinning();
-        }
 
         if (!(level() instanceof ServerLevel serverLevel)) {
             return;
@@ -202,10 +200,28 @@ public final class SpearOfAresEntity extends ThrownTrident {
 
             if (target instanceof LivingEntity livingTarget) {
                 doPostHurtEffects(livingTarget);
+                if (canPinEntity(livingTarget)) {
+                    if (livingTarget.isPassenger()) {
+                        livingTarget.stopRiding();
+                    }
+
+                    pinnedEntityIds.add(livingTarget.getId());
+                    newlyPinnedEntityIds.add(livingTarget.getId());
+                    if (!pinning) {
+                        beginPinning();
+                    }
+                }
             }
 
         }
 
+    }
+
+    private static boolean canPinEntity(final LivingEntity target) {
+        return target.isAlive()
+                && !(target instanceof ArmorStand)
+                && !target.isSpectator()
+                && (target instanceof ServerPlayer || target.canSimulateMovement());
     }
 
     private void beginPinning() {
@@ -254,8 +270,8 @@ public final class SpearOfAresEntity extends ThrownTrident {
         while (iterator.hasNext()) {
             final int entityId = iterator.nextInt();
             final Entity target = level.getEntity(entityId);
-            // Irrelevant entities
-            if (target == null || !target.isAlive()) {
+            // Irrelevant or client-authoritative mount entities
+            if (!(target instanceof LivingEntity livingTarget) || !canPinEntity(livingTarget)) {
                 iterator.remove();
                 continue;
             }
@@ -265,15 +281,27 @@ public final class SpearOfAresEntity extends ThrownTrident {
                 continue;
             }
 
+            if (livingTarget.isPassenger()) {
+                livingTarget.stopRiding();
+            }
+
             // Actually moves the current entity, negates its movement and applies basically the same displacement as the spear itself
-            final Vec3 previousPosition = target.position();
-            target.setDeltaMovement(Vec3.ZERO);
-            target.move(MoverType.SELF, movement);
-            target.setDeltaMovement(Vec3.ZERO);
-            target.syncVelocity = true;
+            final Vec3 previousPosition = livingTarget.position();
+            livingTarget.setDeltaMovement(Vec3.ZERO);
+            livingTarget.move(MoverType.SELF, movement);
+            livingTarget.setDeltaMovement(Vec3.ZERO);
+            if (livingTarget instanceof ServerPlayer serverPlayer && serverPlayer.connection != null) {
+                serverPlayer.connection.teleport(
+                        new PositionMoveRotation(serverPlayer.position(), Vec3.ZERO, 0.0F, 0.0F),
+                        Relative.ROTATION
+                );
+            }
+            else {
+                livingTarget.syncVelocity = true;
+            }
 
             // Whether if the entity hit a wall
-            final Vec3 actualMovement = target.position().subtract(previousPosition);
+            final Vec3 actualMovement = livingTarget.position().subtract(previousPosition);
             final double xDiff = actualMovement.x - movement.x;
             final double zDiff = actualMovement.z - movement.z;
             if (xDiff * xDiff + zDiff * zDiff > 0.0025D) {
@@ -297,6 +325,7 @@ public final class SpearOfAresEntity extends ThrownTrident {
                 entity.damageCooldownTime = 0;
                 if (!entity.hurtServer(level, damageSource, OlympusConfig.INSTANCE.aresSpearWallImpactDamage.get().floatValue())) {
                     entity.damageCooldownTime = previousDamageCooldownTime;
+                    continue;
                 }
 
                 final int slownessTicks = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.aresSpearWallSlownessSeconds.get());

@@ -12,8 +12,8 @@ import dev.xylonity.olympus.client.entity.renderer.AbsorbedSoulEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.HarpyEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.CerberusRenderer;
 import dev.xylonity.olympus.client.entity.renderer.KronosRenderer;
+import dev.xylonity.olympus.client.entity.renderer.OlympusGeoEntityRenderer;
 import com.geckolib.model.DefaultedEntityGeoModel;
-import com.geckolib.renderer.GeoEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.HarpyProjectileEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.PoseidonTridentEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.ThunderboltRenderer;
@@ -90,6 +90,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
@@ -182,22 +183,22 @@ public final class OlympusClientEvents {
         event.registerEntityRenderer(OlympusEntities.MEDUSA_VENOM.get(), context ->
                 new net.minecraft.client.renderer.entity.ThrownItemRenderer<>(context, 0.75F, true));
         event.registerEntityRenderer(OlympusEntities.CURSED_HOPLITE.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("cursed_hoplite"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("cursed_hoplite"))));
         event.registerEntityRenderer(OlympusEntities.HOPLITE_CAPTAIN.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("hoplite_captain"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("hoplite_captain"))));
         event.registerEntityRenderer(OlympusEntities.HYDRA.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("hydra"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("hydra"))));
         event.registerEntityRenderer(OlympusEntities.SIREN.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("siren"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("siren"))));
         event.registerEntityRenderer(OlympusEntities.MEDUSA.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("medusa"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("medusa"))));
         event.registerEntityRenderer(OlympusEntities.GORGON_SNAKE.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("gorgon_snake"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("gorgon_snake"))));
         event.registerEntityRenderer(OlympusEntities.KRONOS.get(), KronosRenderer::new);
         event.registerEntityRenderer(OlympusEntities.MINOTAUR.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("minotaur"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("minotaur"))));
         event.registerEntityRenderer(OlympusEntities.PEGASUS.get(), context ->
-                new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("pegasus"))));
+                new OlympusGeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("pegasus"))));
         event.registerEntityRenderer(OlympusEntities.HARPY.get(), HarpyEntityRenderer::new);
         event.registerEntityRenderer(OlympusEntities.ELITE_HARPY.get(), context -> new HarpyEntityRenderer(context, true));
         event.registerEntityRenderer(OlympusEntities.HARPY_PROJECTILE.get(), HarpyProjectileEntityRenderer::new);
@@ -281,14 +282,16 @@ public final class OlympusClientEvents {
     public static void registerRenderStateModifiers(final RegisterRenderStateModifiersEvent event) {
         event.registerEntityModifier(new TypeToken<LivingEntityRenderer<LivingEntity, LivingEntityRenderState, ?>>() {},
                 (entity, state) -> {
-                    if (entity.hasData(OlympusAttachments.PETRIFIED)) state.setRenderData(PETRIFIED, true);
+                    if (Boolean.TRUE.equals(entity.getExistingDataOrNull(OlympusAttachments.PETRIFIED))) state.setRenderData(PETRIFIED, true);
                 });
         // Handles the player invisibility when the hades effect is active
         event.registerAvatarEntityModifier(new AvatarRenderStateModifier() {
             @Override
             public <T extends Avatar & ClientAvatarEntity> void accept(final T avatar, final @NonNull AvatarRenderState renderState) {
                 if (avatar instanceof Player player) IcarusFlight.extract(player, renderState);
-                renderState.setRenderData(HadesInvisibilityRenderState.ACTIVE, avatar.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES));
+                final boolean hadesInvisible = avatar.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES)
+                        || Boolean.TRUE.equals(avatar.getExistingDataOrNull(OlympusAttachments.HADES_INVISIBLE));
+                renderState.setRenderData(HadesInvisibilityRenderState.ACTIVE, hadesInvisible);
                 if (avatar instanceof Player player
                         && player.isUsingItem()
                         && player.getUseItem().is(OlympusItems.HADES_BIDENT.get())) {
@@ -434,6 +437,12 @@ public final class OlympusClientEvents {
             minecraft.gameRenderer.clearSpectatedEntityPostEffect();
         }
 
+    }
+
+    @SubscribeEvent
+    private static void onClientLoggingOut(final ClientPlayerNetworkEvent.LoggingOut event) {
+        LyreMusicSound.clear();
+        CameraShake.clear();
     }
 
     @SubscribeEvent

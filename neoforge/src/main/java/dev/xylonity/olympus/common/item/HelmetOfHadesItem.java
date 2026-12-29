@@ -59,13 +59,15 @@ public class HelmetOfHadesItem extends Item implements ICurioItem {
                         OlympusTooltip.property("cooldown", OlympusTooltip.seconds(OlympusConfig.INSTANCE.helmetOfHadesCooldownSeconds.get()))
                 ),
                 OlympusTooltip.ability(2,
-                        OlympusTooltip.property("regeneration", "II"),
-                        OlympusTooltip.property("strength", "II"),
-                        OlympusTooltip.property("bonus_hearts", "10"),
-                        OlympusTooltip.property("fire_resistance", "✓"),
-                        OlympusTooltip.property("fall_immunity", "✓"),
+                        OlympusTooltip.property("regeneration", OlympusConfig.INSTANCE.helmetOfHadesRegenerationEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.helmetOfHadesRegenerationLevel.get()) : "✗"),
+                        OlympusTooltip.property("strength", OlympusConfig.INSTANCE.helmetOfHadesStrengthEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.helmetOfHadesStrengthLevel.get()) : "✗"),
+                        OlympusTooltip.property("bonus_hearts", OlympusTooltip.number(OlympusConfig.INSTANCE.helmetOfHadesBonusHealth.get() / 2.0D)),
+                        OlympusTooltip.property("fire_resistance", OlympusTooltip.enabled(OlympusConfig.INSTANCE.helmetOfHadesFireResistanceEnabled.get())),
+                        OlympusTooltip.property("fall_immunity", OlympusTooltip.enabled(OlympusConfig.INSTANCE.helmetOfHadesFallImmunityEnabled.get())),
                         OlympusTooltip.property("lava_movement_speed", OlympusTooltip.percent(OlympusConfig.INSTANCE.helmetOfHadesLavaMovementSpeedBonus.get())),
-                        OlympusTooltip.property("nether_mobs_ignore", "✓")
+                        OlympusTooltip.property("nether_mobs_ignore", OlympusTooltip.enabled(OlympusConfig.INSTANCE.helmetOfHadesNetherMobsIgnoreEnabled.get()))
                 ));
 
     }

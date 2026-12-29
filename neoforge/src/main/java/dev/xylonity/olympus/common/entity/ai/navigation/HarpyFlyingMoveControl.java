@@ -22,6 +22,14 @@ public final class HarpyFlyingMoveControl extends MoveControl {
 
     @Override
     public void tick() {
+        if (harpy.isStunned()) {
+            setWait();
+            harpy.setYya(0.0F);
+            harpy.setZza(0.0F);
+            harpy.setDeltaMovement(Vec3.ZERO);
+            return;
+        }
+
         if (!hasWanted()) {
             harpy.setYya(0.0F);
             harpy.setZza(0.0F);

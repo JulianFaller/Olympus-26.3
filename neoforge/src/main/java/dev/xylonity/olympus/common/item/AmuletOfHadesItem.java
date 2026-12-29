@@ -5,6 +5,7 @@ import dev.xylonity.olympus.config.OlympusConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -49,6 +50,13 @@ public final class AmuletOfHadesItem extends Item {
                 serverPlayer.sendSystemMessage(Component.translatable("message.olympus.amulet_of_hades.overworld_only"), true);
             }
             return InteractionResult.FAIL;
+        }
+
+        if (getUseDuration(stack, player) <= 0) {
+            if (!level.isClientSide()) {
+                finishUsingItem(stack, level, player);
+            }
+            return InteractionResult.CONSUME;
         }
 
         player.startUsingItem(hand);
@@ -97,7 +105,12 @@ public final class AmuletOfHadesItem extends Item {
         }
 
         final int cooldownTicks = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.amuletOfHadesCooldownSeconds.get());
-        setCooldownEnd(stack, (long) source.getServer().getTickCount() + cooldownTicks);
+        if (cooldownTicks > 0) {
+            setCooldownEnd(stack, source.getServer().overworld().getGameTime() + cooldownTicks);
+        }
+        else {
+            clearCooldownEnd(stack);
+        }
         if (!player.teleportTo(nether, safePos.getX() + 0.5D, safePos.getY(), safePos.getZ() + 0.5D, java.util.Set.of(), player.getYRot(), player.getXRot(), false)) {
             clearCooldownEnd(stack);
             player.sendSystemMessage(Component.translatable("message.olympus.amulet_of_hades.teleport_failed"), true);
@@ -111,9 +124,17 @@ public final class AmuletOfHadesItem extends Item {
         PENDING_DIMENSION_SYNC.put(player.getUUID(), player.level().dimension());
     }
 
+    public static void clearPendingDimensionSync(final ServerPlayer player) {
+        PENDING_DIMENSION_SYNC.remove(player.getUUID());
+    }
+
+    public static void clearAllPendingDimensionSyncs() {
+        PENDING_DIMENSION_SYNC.clear();
+    }
+
     public static void restoreCooldownIfNeeded(final ServerPlayer player) {
         final ServerLevel currentLevel = (ServerLevel) player.level();
-        final long now = currentLevel.getServer().getTickCount();
+        final long now = currentLevel.getServer().overworld().getGameTime();
         final ResourceKey<Level> pendingDimension = PENDING_DIMENSION_SYNC.get(player.getUUID());
         final boolean forceClientSync = currentLevel.dimension().equals(pendingDimension);
         if (forceClientSync) {
@@ -133,16 +154,22 @@ public final class AmuletOfHadesItem extends Item {
         if (!stack.is(dev.xylonity.olympus.registry.OlympusItems.AMULET_OF_HADES.get())) {
             return;
         }
-        final long cooldownEnd = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getLongOr(TAG_COOLDOWN_END, 0);
-        final int remaining = (int) Math.clamp(cooldownEnd - now, 0, Integer.MAX_VALUE);
-        if (remaining > 0) {
-            final Identifier cooldownGroup = player.getCooldowns().getCooldownGroup(stack);
-            if (forceClientSync) {
-                player.getCooldowns().removeCooldown(cooldownGroup);
-            }
-            if (forceClientSync || !player.getCooldowns().isOnCooldown(stack)) {
-                player.getCooldowns().addCooldown(stack, remaining);
-            }
+        final CompoundTag customTag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        if (!customTag.contains(TAG_COOLDOWN_END)) {
+            return;
+        }
+        final long cooldownEnd = customTag.getLongOr(TAG_COOLDOWN_END, 0L);
+        final int remaining = (int) Math.clamp(cooldownEnd - now, 0L, Integer.MAX_VALUE);
+        if (remaining <= 0) {
+            clearCooldownEnd(stack);
+            return;
+        }
+        final Identifier cooldownGroup = player.getCooldowns().getCooldownGroup(stack);
+        if (forceClientSync) {
+            player.getCooldowns().removeCooldown(cooldownGroup);
+        }
+        if (forceClientSync || !player.getCooldowns().isOnCooldown(stack)) {
+            player.getCooldowns().addCooldown(stack, remaining);
         }
     }
 
@@ -157,7 +184,11 @@ public final class AmuletOfHadesItem extends Item {
     @Override
     public void appendHoverText(final @NonNull ItemStack stack, final @NonNull TooltipContext context, final @NonNull TooltipDisplay display, final @NonNull Consumer<Component> tooltip, final @NonNull TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
-        OlympusTooltip.append(tooltip, "amulet_of_hades", 0x8F69B8, OlympusTooltip.ability(1));
+        OlympusTooltip.append(tooltip, "amulet_of_hades", 0x8F69B8,
+                OlympusTooltip.ability(1,
+                        OlympusTooltip.property("channel_time", OlympusTooltip.seconds(OlympusConfig.INSTANCE.amuletOfHadesChannelSeconds.get())),
+                        OlympusTooltip.property("cooldown", OlympusTooltip.seconds(OlympusConfig.INSTANCE.amuletOfHadesCooldownSeconds.get()))
+                ));
     }
 
     private static BlockPos findSafePosition(final ServerLevel level, final double targetX, final double targetZ) {

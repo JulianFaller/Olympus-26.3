@@ -4,6 +4,9 @@ import dev.xylonity.olympus.common.ascent.Relics;
 import dev.xylonity.olympus.common.entity.projectile.ThunderboltEntity;
 import dev.xylonity.olympus.common.util.OlympusTooltip;
 import dev.xylonity.olympus.config.OlympusConfig;
+import dev.xylonity.olympus.registry.OlympusEntities;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Position;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,8 +33,20 @@ public final class ThunderboltItem extends TridentItem {
 
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player.getCooldowns().isOnCooldown(stack)) {
+            return InteractionResult.FAIL;
+        }
         player.startUsingItem(hand);
         return InteractionResult.CONSUME;
+    }
+
+    @Override
+    public Projectile asProjectile(Level level, Position position, ItemStack stack, Direction direction) {
+        var bolt = new ThunderboltEntity(OlympusEntities.THUNDERBOLT.get(), level);
+        bolt.setPos(position.x(), position.y(), position.z());
+        bolt.setItem(stack.copyWithCount(1));
+        return bolt;
     }
 
     @Override

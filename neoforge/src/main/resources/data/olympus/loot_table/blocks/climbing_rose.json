@@ -2,108 +2,95 @@
   "type": "minecraft:block",
   "pools": [
     {
-      "bonus_rolls": 0,
+      "rolls": 1,
       "entries": [
         {
           "type": "minecraft:item",
-          "functions": [
+          "modifier": [
             {
+              "type": "minecraft:set_count",
               "add": true,
-              "conditions": [
-                {
-                  "block": "olympus:climbing_rose",
-                  "condition": "minecraft:block_state_property",
-                  "properties": {
-                    "down": "true"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "olympus:climbing_rose",
+                "state": {
+                  "down": "true"
                 }
-              ],
-              "count": 1,
-              "function": "minecraft:set_count"
+              },
+              "count": 1
             },
             {
+              "type": "minecraft:set_count",
               "add": true,
-              "conditions": [
-                {
-                  "block": "olympus:climbing_rose",
-                  "condition": "minecraft:block_state_property",
-                  "properties": {
-                    "up": "true"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "olympus:climbing_rose",
+                "state": {
+                  "up": "true"
                 }
-              ],
-              "count": 1,
-              "function": "minecraft:set_count"
+              },
+              "count": 1
             },
             {
+              "type": "minecraft:set_count",
               "add": true,
-              "conditions": [
-                {
-                  "block": "olympus:climbing_rose",
-                  "condition": "minecraft:block_state_property",
-                  "properties": {
-                    "north": "true"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "olympus:climbing_rose",
+                "state": {
+                  "north": "true"
                 }
-              ],
-              "count": 1,
-              "function": "minecraft:set_count"
+              },
+              "count": 1
             },
             {
+              "type": "minecraft:set_count",
               "add": true,
-              "conditions": [
-                {
-                  "block": "olympus:climbing_rose",
-                  "condition": "minecraft:block_state_property",
-                  "properties": {
-                    "south": "true"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "olympus:climbing_rose",
+                "state": {
+                  "south": "true"
                 }
-              ],
-              "count": 1,
-              "function": "minecraft:set_count"
+              },
+              "count": 1
             },
             {
+              "type": "minecraft:set_count",
               "add": true,
-              "conditions": [
-                {
-                  "block": "olympus:climbing_rose",
-                  "condition": "minecraft:block_state_property",
-                  "properties": {
-                    "west": "true"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "olympus:climbing_rose",
+                "state": {
+                  "west": "true"
                 }
-              ],
-              "count": 1,
-              "function": "minecraft:set_count"
+              },
+              "count": 1
             },
             {
+              "type": "minecraft:set_count",
               "add": true,
-              "conditions": [
-                {
-                  "block": "olympus:climbing_rose",
-                  "condition": "minecraft:block_state_property",
-                  "properties": {
-                    "east": "true"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "olympus:climbing_rose",
+                "state": {
+                  "east": "true"
                 }
-              ],
-              "count": 1,
-              "function": "minecraft:set_count"
+              },
+              "count": 1
             },
             {
+              "type": "minecraft:set_count",
               "add": true,
-              "count": -1,
-              "function": "minecraft:set_count"
+              "count": -1
             },
             {
-              "function": "minecraft:explosion_decay"
+              "type": "minecraft:explosion_decay"
             }
           ],
           "name": "olympus:climbing_rose"
         }
-      ],
-      "rolls": 1
+      ]
     }
   ],
   "random_sequence": "olympus:blocks/climbing_rose"

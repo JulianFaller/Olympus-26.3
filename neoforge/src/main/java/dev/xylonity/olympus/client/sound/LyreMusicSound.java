@@ -5,6 +5,8 @@ import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundEngine;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 
@@ -52,28 +54,45 @@ public final class LyreMusicSound extends AbstractTickableSoundInstance {
         }
 
         // Tracks each active sound instance
+        final SoundManager soundManager = minecraft.getSoundManager();
         final LyreMusicSound current = ACTIVE_SOUNDS.get(entityId);
-        if (current != null && !current.isStopped()) {
-            return;
+        if (current != null) {
+            if (!current.isStopped() && soundManager.isActive(current)) {
+                return;
+            }
+
+            ACTIVE_SOUNDS.remove(entityId, current);
         }
 
-        // Adds a new sounds instance
+        // Adds a new sound instance
         final LyreMusicSound sound = new LyreMusicSound(entity);
-        ACTIVE_SOUNDS.put(entityId, sound);
-        minecraft.getSoundManager().play(sound);
+        final SoundEngine.PlayResult result = soundManager.play(sound);
+        if (result != SoundEngine.PlayResult.NOT_STARTED && !sound.isStopped()) {
+            ACTIVE_SOUNDS.put(entityId, sound);
+        }
     }
 
     public static void fadeOut(final int playerId) {
         final LyreMusicSound sound = ACTIVE_SOUNDS.get(playerId);
         if (sound != null) {
-            sound.beginFadeOut();
+            if (sound.isStopped() || !Minecraft.getInstance().getSoundManager().isActive(sound)) {
+                ACTIVE_SOUNDS.remove(playerId, sound);
+            }
+            else {
+                sound.beginFadeOut();
+            }
         }
 
+    }
+
+    public static void clear() {
+        ACTIVE_SOUNDS.clear();
     }
 
     @Override
     public void tick() {
         if (isStopped()) {
+            ACTIVE_SOUNDS.remove(playerId, this);
             return;
         }
 

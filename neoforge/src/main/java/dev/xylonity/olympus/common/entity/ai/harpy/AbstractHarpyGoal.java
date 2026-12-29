@@ -35,7 +35,7 @@ public abstract class AbstractHarpyGoal extends Goal {
 
     @Override
     public final boolean canUse() {
-        return harpy.level().getGameTime() >= cooldownEndGameTime && canStartAttack();
+        return !harpy.isStunned() && harpy.level().getGameTime() >= cooldownEndGameTime && canStartAttack();
     }
 
     @Override
@@ -69,7 +69,7 @@ public abstract class AbstractHarpyGoal extends Goal {
 
     @Override
     public final boolean canContinueToUse() {
-        return attackTicks < attackDuration && shouldContinueAttack();
+        return !harpy.isStunned() && attackTicks < attackDuration && shouldContinueAttack();
     }
 
     @Override

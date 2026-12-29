@@ -26,7 +26,7 @@ import top.theillusivec4.curios.api.type.capability.ICurioItem;
 
 public final class AresHelmetItem extends Item implements ICurioItem {
     private static final Map<UUID, Integer> LAUNCH_CHARGE = new HashMap<>();
-    private static final Set<UUID> LAUNCH_FALL_PROTECTION = new HashSet<>();
+    private static final Map<UUID, Integer> LAUNCH_FALL_PROTECTION_TICKS = new HashMap<>();
     private static final Set<UUID> LAUNCH_LEFT_GROUND = new HashSet<>();
 
     public AresHelmetItem(final Properties properties) {
@@ -52,13 +52,17 @@ public final class AresHelmetItem extends Item implements ICurioItem {
         super.appendHoverText(stack, context, display, tooltip, flag);
         OlympusTooltip.append(tooltip, "ares_helmet", 0xB84A3B,
                 OlympusTooltip.ability(1,
-                        OlympusTooltip.property("strength", "I"),
-                        OlympusTooltip.property("regeneration", "I"),
-                        OlympusTooltip.property("speed", "I"),
-                        OlympusTooltip.property("jump_boost", "I")
+                        OlympusTooltip.property("strength", OlympusConfig.INSTANCE.aresHelmetStrengthEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.aresHelmetStrengthLevel.get()) : "✗"),
+                        OlympusTooltip.property("regeneration", OlympusConfig.INSTANCE.aresHelmetRegenerationEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.aresHelmetRegenerationLevel.get()) : "✗"),
+                        OlympusTooltip.property("speed", OlympusConfig.INSTANCE.aresHelmetSpeedEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.aresHelmetSpeedLevel.get()) : "✗"),
+                        OlympusTooltip.property("jump_boost", OlympusConfig.INSTANCE.aresHelmetJumpBoostEnabled.get()
+                                ? OlympusTooltip.roman(OlympusConfig.INSTANCE.aresHelmetJumpBoostLevel.get()) : "✗")
                 ),
                 OlympusTooltip.ability(2,
-                        OlympusTooltip.property("launch_charge", "2 s")
+                        OlympusTooltip.property("launch_charge", OlympusTooltip.seconds(OlympusConfig.INSTANCE.aresHelmetLaunchMaxChargeSeconds.get()))
                 ));
     }
 
@@ -125,33 +129,54 @@ public final class AresHelmetItem extends Item implements ICurioItem {
         );
         player.connection.send(new ClientboundSetEntityMotionPacket(player));
         player.fallDistance = 0;
-        LAUNCH_FALL_PROTECTION.add(playerId);
+        LAUNCH_FALL_PROTECTION_TICKS.put(playerId, 0);
         LAUNCH_LEFT_GROUND.remove(playerId);
     }
 
     public static boolean hasLaunchFallProtection(final ServerPlayer player) {
-        return LAUNCH_FALL_PROTECTION.contains(player.getUUID());
+        return LAUNCH_FALL_PROTECTION_TICKS.containsKey(player.getUUID());
     }
 
     public static void updateLaunchFallProtection(final ServerPlayer player) {
         final UUID playerId = player.getUUID();
-        if (!LAUNCH_FALL_PROTECTION.contains(playerId)) {
+        final Integer ticks = LAUNCH_FALL_PROTECTION_TICKS.get(playerId);
+        if (ticks == null) {
+            return;
+        }
+
+        if (!player.isAlive() || player.isSpectator() || player.getAbilities().flying
+                || player.isInWater() || player.isInLava() || player.onClimbable()
+                || player.isFallFlying() || player.isPassenger()) {
+            clearLaunchFallProtection(player);
             return;
         }
 
         if (!player.onGround()) {
             LAUNCH_LEFT_GROUND.add(playerId);
+            LAUNCH_FALL_PROTECTION_TICKS.put(playerId, ticks + 1);
+        }
+        else if (LAUNCH_LEFT_GROUND.contains(playerId) || ticks >= 5) {
+            clearLaunchFallProtection(player);
+        }
+        else {
+            LAUNCH_FALL_PROTECTION_TICKS.put(playerId, ticks + 1);
         }
     }
 
     public static void clearLaunchFallProtection(final ServerPlayer player) {
-        LAUNCH_FALL_PROTECTION.remove(player.getUUID());
+        LAUNCH_FALL_PROTECTION_TICKS.remove(player.getUUID());
         LAUNCH_LEFT_GROUND.remove(player.getUUID());
     }
 
     public static void clearLaunchCharge(final ServerPlayer player) {
         LAUNCH_CHARGE.remove(player.getUUID());
         clearLaunchFallProtection(player);
+    }
+
+    public static void clearAllState() {
+        LAUNCH_CHARGE.clear();
+        LAUNCH_FALL_PROTECTION_TICKS.clear();
+        LAUNCH_LEFT_GROUND.clear();
     }
 
     private static void spawnChargeParticles(final ServerPlayer player, final int charge) {

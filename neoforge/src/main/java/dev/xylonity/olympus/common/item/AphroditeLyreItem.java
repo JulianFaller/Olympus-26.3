@@ -1,5 +1,6 @@
 package dev.xylonity.olympus.common.item;
 
+import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.common.util.OlympusTooltip;
 import dev.xylonity.olympus.network.payload.LyreMusicPayload;
@@ -19,6 +20,10 @@ import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jspecify.annotations.NonNull;
 
@@ -89,6 +94,11 @@ public final class AphroditeLyreItem extends Item {
     }
 
     @Override
+    public void onStopUsing(final @NonNull ItemStack stack, final @NonNull LivingEntity user, final int count) {
+        stopPlaying(stack, user);
+    }
+
+    @Override
     public int getUseDuration(final @NonNull ItemStack stack, final @NonNull LivingEntity user) {
         return DURATION_TICKS;
     }
@@ -103,14 +113,15 @@ public final class AphroditeLyreItem extends Item {
             return;
         }
 
-        ENTITIES.remove(player.getUUID());
-        if (player.getCooldowns().isOnCooldown(stack)) {
+        if (ENTITIES.remove(player.getUUID()) == null) {
             return;
         }
 
-        final int cooldownTicks = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.aphroditeLyreCooldownSeconds.get());
-        if (cooldownTicks > 0) {
-            player.getCooldowns().addCooldown(stack, cooldownTicks);
+        if (!player.getCooldowns().isOnCooldown(stack)) {
+            final int cooldownTicks = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.aphroditeLyreCooldownSeconds.get());
+            if (cooldownTicks > 0) {
+                player.getCooldowns().addCooldown(stack, cooldownTicks);
+            }
         }
 
         // Stops the music
@@ -149,6 +160,23 @@ public final class AphroditeLyreItem extends Item {
                 0, (random.nextDouble() - 0.5) * 0.006, 0.012 + random.nextDouble() * 0.018, (random.nextDouble() - 0.5) * 0.006, 1
         );
 
+    }
+
+    @EventBusSubscriber(modid = Olympus.MOD_ID)
+    public static final class Events {
+        private Events() { }
+
+        @SubscribeEvent
+        public static void onPlayerLoggedOut(final PlayerEvent.PlayerLoggedOutEvent event) {
+            if (event.getEntity() instanceof ServerPlayer player && ENTITIES.remove(player.getUUID()) != null) {
+                PacketDistributor.sendToPlayersTrackingEntity(player, new LyreMusicPayload(player.getId(), false));
+            }
+        }
+
+        @SubscribeEvent
+        public static void onServerStopped(final ServerStoppedEvent event) {
+            ENTITIES.clear();
+        }
     }
 
 }
