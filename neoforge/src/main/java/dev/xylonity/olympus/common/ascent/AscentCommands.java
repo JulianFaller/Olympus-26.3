@@ -30,7 +30,7 @@ public final class AscentCommands {
             state.putInt("step", step);
             if (step < 15 && god.trials.get(step).total() > 1) state.putInt("progress", seat.getIntOr("progress", 0));
             state.putBoolean("hidden", seat.getBooleanOr("hidden", false));
-            state.putBoolean("won", data.finale().getBooleanOr("won", false));
+            state.putLong("kronosDays", Kronos.remainingDays(player.level()));
         }
         PacketDistributor.sendToPlayer(player, new AscentView(state));
         return 1;
@@ -46,6 +46,18 @@ public final class AscentCommands {
             }
         }
         return success ? 1 : 0;
+    }
+
+    private static int completeAll(net.minecraft.commands.CommandSourceStack source, java.util.Collection<ServerPlayer> players) {
+        int completed = 0;
+        for (var player : players) {
+            if (!Trials.completeAll(player)) continue;
+            completed++;
+            source.sendSuccess(() -> Component.translatable("ascent.quest.completed", player.getName()), true);
+            open(player);
+        }
+        if (completed == 0) source.sendFailure(Component.translatable("ascent.quest.none"));
+        return completed;
     }
 
     @SubscribeEvent
@@ -101,6 +113,10 @@ public final class AscentCommands {
                 return open(player);
             })));
         }
+        quest.then(literal("completeall")
+                .executes(c -> completeAll(c.getSource(), java.util.List.of(c.getSource().getPlayerOrException())))
+                .then(argument("players", EntityArgument.players())
+                        .executes(c -> completeAll(c.getSource(), EntityArgument.getPlayers(c, "players")))));
         root.then(admin).then(quest).then(choose);
         root.then(literal("offer").then(argument("step", IntegerArgumentType.integer(0, 14)).executes(c -> {
             var player = c.getSource().getPlayerOrException();
@@ -123,6 +139,10 @@ public final class AscentCommands {
             return 1;
         })));
         root.then(literal("kronos")
+                .then(literal("summon").requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                        .executes(c -> Kronos.summonDirect(c.getSource(), c.getSource().getPlayerOrException()))
+                        .then(argument("player", EntityArgument.player())
+                                .executes(c -> Kronos.summonDirect(c.getSource(), EntityArgument.getPlayer(c, "player")))))
                 .executes(c -> Kronos.summon(c.getSource().getPlayerOrException(), false))
                 .then(literal("confirm").executes(c -> Kronos.summon(c.getSource().getPlayerOrException(), true))));
         for (String action : new String[]{"gift", "ultimate", "aura"}) {

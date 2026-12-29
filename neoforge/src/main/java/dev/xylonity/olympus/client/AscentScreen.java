@@ -160,10 +160,13 @@ public final class AscentScreen extends Screen {
                 button(-130, 53, 180, Component.translatable("ascent.offer"), () -> command(" offer " + step));
             } else if (step == 15) {
                 button(-130, 53, 85, Component.translatable(state.getBooleanOr("hidden", false) ? "ascent.show" : "ascent.hide"), () -> command(" aura"));
-                button(-42, 53, 92, Component.translatable("ascent.kronos"), () -> {
+                long days = state.getLongOr("kronosDays", 0);
+                Component label = days > 0 ? Component.translatable("ascent.kronos.days", days)
+                        : Component.translatable("ascent.kronos");
+                button(-42, 53, 92, label, () -> {
                     onClose();
                     command(" kronos");
-                }).active = !state.getBooleanOr("won", false);
+                }).active = days == 0;
             }
         }
         if (shouldCloseOnEsc()) button(55, 53, 75, Component.translatable("gui.done"), this::onClose);
@@ -181,7 +184,7 @@ public final class AscentScreen extends Screen {
             };
         }
         if (god == God.ZEUS && chapter == 2) return Component.translatable(key, config.relicRange.get(), config.relicCooldown.get());
-        if (god == God.ZEUS && chapter == 3) return Component.translatable(key, config.thunderboltDamage.get(), config.relicRange.get(), config.relicCooldown.get());
+        if (god == God.ZEUS && chapter == 3) return Component.translatable(key, config.thunderboltDamage.get(), config.relicRange.get(), config.thunderboltCooldown.get());
         if (god == God.ARES && chapter == 1) return Component.translatable(key, config.aresSpearAbilityMinimumFallDistance.get());
         return Component.translatable(key);
     }

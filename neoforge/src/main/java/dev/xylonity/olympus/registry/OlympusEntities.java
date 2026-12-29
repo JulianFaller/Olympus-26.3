@@ -18,6 +18,7 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import dev.xylonity.olympus.common.entity.HarpyEntity;
 import dev.xylonity.olympus.common.entity.projectile.HarpyProjectileEntity;
 import dev.xylonity.olympus.common.entity.projectile.PoseidonTridentEntity;
+import dev.xylonity.olympus.common.entity.projectile.ThunderboltEntity;
 import dev.xylonity.olympus.common.entity.projectile.SpearOfAresEntity;
 import dev.xylonity.olympus.common.entity.projectile.SummoningSpearsEntity;
 import net.minecraft.world.entity.EntityType;
@@ -71,6 +72,9 @@ public final class OlympusEntities {
 
     public static final DeferredHolder<EntityType<?>, EntityType<AbsorbedSoulEntity>> ABSORBED_SOUL = ENTITIES.registerEntityType(
             "absorbed_soul", AbsorbedSoulEntity::new, MobCategory.MISC, builder -> builder.noLootTable().sized(0.1F, 0.1F).clientTrackingRange(6).updateInterval(2));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<ThunderboltEntity>> THUNDERBOLT = ENTITIES.registerEntityType(
+            "thunderbolt", ThunderboltEntity::new, MobCategory.MISC, builder -> builder.noLootTable().noSave().sized(0.35F, 0.35F).clientTrackingRange(6).updateInterval(1));
 
     public static final DeferredHolder<EntityType<?>, EntityType<PoseidonTridentEntity>> POSEIDON_TRIDENT = ENTITIES.registerEntityType(
             "poseidon_trident", PoseidonTridentEntity::new, MobCategory.MISC, builder -> builder.noLootTable().sized(0.5F, 0.5F).eyeHeight(0.13F).clientTrackingRange(4).updateInterval(20));

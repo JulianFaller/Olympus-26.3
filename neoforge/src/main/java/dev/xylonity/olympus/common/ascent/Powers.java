@@ -7,6 +7,7 @@ import dev.xylonity.olympus.network.payload.LightningBoltPayload;
 import dev.xylonity.olympus.registry.OlympusItems;
 import dev.xylonity.olympus.registry.OlympusDamageTypes;
 import dev.xylonity.olympus.registry.OlympusSounds;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
@@ -28,7 +29,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import java.util.Comparator;
 import java.util.List;
 
 @EventBusSubscriber(modid = Olympus.MOD_ID)
@@ -42,10 +42,14 @@ public final class Powers {
                         && mob.distanceToSqr(player) <= radius * radius && player.hasLineOfSight(mob));
     }
 
-    private static void bolt(ServerPlayer player, Vec3 end, boolean sky) {
-        PacketDistributor.sendToPlayersNear(player.level(), null, end.x, end.y, end.z, 80,
-                new LightningBoltPayload(sky ? end.add(0, 40, 0) : player.getEyePosition(), end, sky));
-        if (sky) player.level().sendParticles(ParticleTypes.ELECTRIC_SPARK,
+    public static void bolt(ServerPlayer player, Vec3 end) {
+        bolt(player.level(), end);
+    }
+
+    static void bolt(ServerLevel level, Vec3 end) {
+        PacketDistributor.sendToPlayersNear(level, null, end.x, end.y, end.z, 80,
+                new LightningBoltPayload(end.add(0, 40, 0), end, true));
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
                 end.x, end.y + 0.15, end.z, 22, 0.35, 0.24, 0.35, 0.18);
     }
 
@@ -63,14 +67,14 @@ public final class Powers {
             var ground = level.clip(new ClipContext(point.add(0, 2, 0), point.add(0, -6, 0),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, player));
             Vec3 impact = ground.getType() == HitResult.Type.MISS ? point : ground.getLocation();
-            bolt(player, impact, true);
+            bolt(player, impact);
             if (i == 0) level.playSound(null, impact.x, impact.y, impact.z,
                     OlympusSounds.ZEUS_BRACERS_LIGHTNING_STRIKE.get(), SoundSource.PLAYERS, 0.85F, 0.85F + random.nextFloat() * 0.3F);
         }
         if (elapsed % 20 != 0) return;
         var lightning = level.damageSources().source(OlympusDamageTypes.LIGHTNING, player);
         for (var mob : enemies(player, radius)) {
-            bolt(player, mob.getEyePosition(), true);
+            bolt(player, mob.getEyePosition());
             mob.hurtServer(level, lightning, CONFIG.ultimateDamage.get());
         }
     }
@@ -79,19 +83,10 @@ public final class Powers {
     public static void relic(PlayerInteractEvent.RightClickItem event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
         var stack = event.getItemStack();
-        if (!stack.is(OlympusItems.ZEUS_CROWN.get()) && !stack.is(OlympusItems.THUNDERBOLT.get())) return;
+        if (!stack.is(OlympusItems.ZEUS_CROWN.get())) return;
         if (!Relics.allowed(player, stack) || player.getCooldowns().isOnCooldown(stack)) return;
-        int range = CONFIG.relicRange.get();
-        if (stack.is(OlympusItems.ZEUS_CROWN.get())) {
-            for (var mob : enemies(player, range)) mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 200));
-        } else {
-            var start = player.getEyePosition();
-            var end = start.add(player.getLookAngle().scale(range));
-            var target = enemies(player, range).stream().filter(mob -> mob.getBoundingBox().inflate(0.35).clip(start, end).isPresent())
-                    .min(Comparator.comparingDouble(player::distanceToSqr));
-            if (target.isEmpty()) return;
-            bolt(player, target.get().getEyePosition(), false);
-            target.get().hurtServer(player.level(), player.damageSources().playerAttack(player), CONFIG.thunderboltDamage.get());
+        for (var mob : enemies(player, CONFIG.relicRange.get())) {
+            mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 200));
         }
         player.getCooldowns().addCooldown(stack, CONFIG.relicCooldown.get() * 20);
     }

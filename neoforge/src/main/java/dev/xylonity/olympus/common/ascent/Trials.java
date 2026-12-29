@@ -136,6 +136,19 @@ public final class Trials {
     }
 
     public static void advance(ServerPlayer player, boolean finish) {
+        advance(player, finish, false);
+    }
+
+    static boolean completeAll(ServerPlayer player) {
+        var data = Pantheon.of(player);
+        var god = data.god(player.getUUID());
+        if (god == null) return false;
+        int step = Pantheon.step(data.seat(god));
+        for (int i = step; i < god.trials.size(); i++) advance(player, true, true);
+        return step < god.trials.size();
+    }
+
+    private static void advance(ServerPlayer player, boolean finish, boolean bulk) {
         var data = Pantheon.of(player);
         var god = data.god(player.getUUID());
         if (god == null) return;
@@ -153,7 +166,7 @@ public final class Trials {
         seat.putInt("progress", 0);
         seat.putInt("step", ++step);
         var level = player.level();
-        level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6F, 1);
+        if (!bulk) level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6F, 1);
         if (step % 3 == 0) {
             if (god == God.POSEIDON && step == 12) {
                 var heart = new ItemStack(Items.HEART_OF_THE_SEA);
@@ -169,7 +182,7 @@ public final class Trials {
             level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 2, 1);
             player.refreshDisplayName();
             player.refreshTabListName();
-        } else {
+        } else if (!bulk) {
             player.sendSystemMessage(Component.translatable("ascent.next", Component.translatable("ascent." + god.id() + "." + step)));
         }
     }

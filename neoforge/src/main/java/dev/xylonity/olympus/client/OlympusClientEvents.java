@@ -11,10 +11,12 @@ import dev.xylonity.olympus.client.entity.model.HarpyProjectileModel;
 import dev.xylonity.olympus.client.entity.renderer.AbsorbedSoulEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.HarpyEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.CerberusRenderer;
+import dev.xylonity.olympus.client.entity.renderer.KronosRenderer;
 import com.geckolib.model.DefaultedEntityGeoModel;
 import com.geckolib.renderer.GeoEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.HarpyProjectileEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.PoseidonTridentEntityRenderer;
+import dev.xylonity.olympus.client.entity.renderer.ThunderboltRenderer;
 import dev.xylonity.olympus.client.entity.renderer.SpearOfAresEntityRenderer;
 import dev.xylonity.olympus.client.entity.renderer.SummoningSpearsEntityRenderer;
 import dev.xylonity.olympus.client.item.model.BracersOfZeusModel;
@@ -96,6 +98,7 @@ import net.neoforged.neoforge.client.event.RegisterParticleGroupsEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
@@ -110,17 +113,18 @@ import top.theillusivec4.curios.api.client.ICurioRenderer;
 @EventBusSubscriber(modid = Olympus.MOD_ID, value = Dist.CLIENT)
 public final class OlympusClientEvents {
     @SubscribeEvent
+    public static void registerHandPoses(RegisterClientExtensionsEvent event) {
+        event.registerItem(new ThunderboltHandPose(), OlympusItems.THUNDERBOLT.get());
+    }
+
+    @SubscribeEvent
     public static void artifactHints(ItemTooltipEvent event) {
         if (event.getEntity() == null) return;
         var stack = event.getItemStack();
         var tips = event.getToolTip();
-        if (stack.is(OlympusItems.ZEUS_CROWN.get()) || stack.is(OlympusItems.THUNDERBOLT.get())) {
+        if (stack.is(OlympusItems.ZEUS_CROWN.get())) {
             var config = OlympusConfig.INSTANCE;
-            if (stack.is(OlympusItems.THUNDERBOLT.get())) {
-                tips.add(Component.translatable("ascent.thunderbolt.tip", config.thunderboltDamage.get(), config.relicRange.get()));
-            } else {
-                tips.add(Component.translatable("ascent.zeus_crown.tip", config.relicRange.get()));
-            }
+            tips.add(Component.translatable("ascent.zeus_crown.tip", config.relicRange.get()));
             tips.add(Component.translatable("ascent.relic.tip", config.relicCooldown.get()));
         }
         if (stack.is(OlympusItems.AEGIS_SHIELD.get())) {
@@ -170,6 +174,7 @@ public final class OlympusClientEvents {
     @SubscribeEvent
     public static void registerEntityRenderers(final EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(OlympusEntities.ABSORBED_SOUL.get(), AbsorbedSoulEntityRenderer::new);
+        event.registerEntityRenderer(OlympusEntities.THUNDERBOLT.get(), ThunderboltRenderer::new);
         event.registerEntityRenderer(OlympusEntities.POSEIDON_TRIDENT.get(), PoseidonTridentEntityRenderer::new);
         event.registerEntityRenderer(OlympusEntities.SPEAR_OF_ARES.get(), SpearOfAresEntityRenderer::new);
         event.registerEntityRenderer(OlympusEntities.SUMMONING_SPEARS.get(), SummoningSpearsEntityRenderer::new);
@@ -188,7 +193,7 @@ public final class OlympusClientEvents {
                 new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("medusa"))));
         event.registerEntityRenderer(OlympusEntities.GORGON_SNAKE.get(), context ->
                 new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("gorgon_snake"))));
-        event.registerEntityRenderer(OlympusEntities.KRONOS.get(), net.minecraft.client.renderer.entity.WitherSkeletonRenderer::new);
+        event.registerEntityRenderer(OlympusEntities.KRONOS.get(), KronosRenderer::new);
         event.registerEntityRenderer(OlympusEntities.MINOTAUR.get(), context ->
                 new GeoEntityRenderer<>(context, new DefaultedEntityGeoModel<>(Olympus.of("minotaur"))));
         event.registerEntityRenderer(OlympusEntities.PEGASUS.get(), context ->

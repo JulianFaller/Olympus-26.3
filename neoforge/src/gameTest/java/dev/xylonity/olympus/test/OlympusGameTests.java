@@ -100,6 +100,9 @@ public final class OlympusGameTests {
         add("artemis_spring", h -> landmark(h, "artemis_spring", 19, 15, 21));
         add("hephaestus_forge", h -> landmark(h, "hephaestus_forge", 17, 18, 19));
         add("four_thrones", OlympusGameTests::fourThrones);
+        add("kronos_combat", OlympusGameTests::kronosCombat);
+        add("kronos_prison", OlympusGameTests::kronosPrison);
+        add("kronos_divine", OlympusGameTests::kronosDivine);
         add("ascent", OlympusGameTests::ascent);
         add("aegis", OlympusGameTests::aegis);
         add("phalanx", OlympusGameTests::phalanx);
@@ -134,6 +137,7 @@ public final class OlympusGameTests {
         add("hephaestus_repairs_most_damaged_tool", OlympusGameTests::repairTool);
         add("hephaestus_kill_reduces_cooldown", OlympusGameTests::repairCooldown);
         add("lyre_breeds_adults_only", OlympusGameTests::lyreBreeding);
+        add("thunderbolt_throw_and_strike", OlympusGameTests::thunderboltThrow);
         add("zeus_damage_stun_chain_and_cooldown", OlympusGameTests::zeusLightning);
         add("ares_charge_and_ability_cooldown", OlympusGameTests::aresCharge);
         add("ares_landing_summons_spears", OlympusGameTests::aresLanding);
@@ -207,7 +211,10 @@ public final class OlympusGameTests {
     }
 
     private static FakePlayer player(GameTestHelper helper) {
-        FakePlayer player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "OlympusTest"));
+        return preparePlayer(helper, new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "OlympusTest")));
+    }
+
+    private static FakePlayer preparePlayer(GameTestHelper helper, FakePlayer player) {
         player.setGameMode(GameType.SURVIVAL);
         player.setPermanentlyInvulnerable(false);
         player.getAbilities().invulnerable = false;
@@ -749,7 +756,7 @@ public final class OlympusGameTests {
 
     private static void registeredContent(GameTestHelper h) {
         near(h, OlympusItems.ITEMS.getEntries().size(), 53, "Item count");
-        near(h, OlympusEntities.ENTITIES.getEntries().size(), 18, "Entity count");
+        near(h, OlympusEntities.ENTITIES.getEntries().size(), 19, "Entity count");
         OlympusItems.ITEMS.getEntries().forEach(entry -> check(h, !entry.get().getDefaultInstance().isEmpty(), "Empty item " + entry.getId()));
         OlympusBlocks.BLOCKS.getEntries().forEach(entry -> check(h, entry.get().defaultBlockState().getBlock() == entry.get(), "Block state " + entry.getId()));
         h.succeed();
@@ -1345,6 +1352,45 @@ public final class OlympusGameTests {
         h.succeed();
     }
 
+    private static void thunderboltThrow(GameTestHelper h) {
+        var player = player(h);
+        var stack = new ItemStack(OlympusItems.THUNDERBOLT.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        var weapon = stack.getItem();
+        check(h, stack.get(DataComponents.ATTRIBUTE_MODIFIERS).equals(net.minecraft.world.item.TridentItem.createAttributes()),
+                "Thunderbolt melee should match a trident");
+        int duration = weapon.getUseDuration(stack, player);
+        player.setYRot(0);
+        player.setXRot(0);
+        Mob target = target(h, 8, 14);
+        check(h, !weapon.releaseUsing(stack, h.getLevel(), player, duration - 9), "Early release");
+        check(h, weapon.releaseUsing(stack, h.getLevel(), player, duration - 10), "Charged thunderbolt");
+        check(h, !weapon.releaseUsing(stack, h.getLevel(), player, duration - 20), "Cooldown bypass");
+        near(h, target.getHealth(), 100, "Lightning hit before projectile");
+        near(h, stack.getCount(), 1, "Thunderbolt consumed");
+        var shots = h.getLevel().getEntitiesOfClass(dev.xylonity.olympus.common.entity.projectile.ThunderboltEntity.class,
+                player.getBoundingBox().inflate(2));
+        near(h, shots.size(), 1, "One flying thunderbolt");
+        for (int i = 0; i < 4 && shots.getFirst().isAlive(); i++) shots.getFirst().tick();
+        check(h, shots.getFirst().isRemoved(), "Projectile did not stop on impact");
+        near(h, target.getHealth(), 100 - OlympusConfig.INSTANCE.thunderboltDamage.get(), "Lightning damage");
+
+        for (int tick = 1; tick < 60; tick++) player.getCooldowns().tick();
+        check(h, player.getCooldowns().isOnCooldown(stack), "Throw cooldown ended before three seconds");
+        player.getCooldowns().tick();
+        var cow = h.spawn(EntityTypes.COW, new BlockPos(8, 2, 11));
+        cow.setPos(h.absoluteVec(new Vec3(8, 2, 11)));
+        player.setXRot(6);
+        float previousHealth = target.getHealth();
+        check(h, weapon.releaseUsing(stack, h.getLevel(), player, duration - 10), "Throw still blocked after three seconds");
+        var second = h.getLevel().getEntitiesOfClass(dev.xylonity.olympus.common.entity.projectile.ThunderboltEntity.class,
+                player.getBoundingBox().inflate(2)).getFirst();
+        for (int i = 0; i < 4 && second.isAlive(); i++) second.tick();
+        check(h, second.isRemoved() && cow.getHealth() < cow.getMaxHealth(), "Thunderbolt passed through a passive mob");
+        near(h, target.getHealth(), previousHealth, "Thunderbolt hit a second mob");
+        h.succeed();
+    }
+
     private static void weaponThrow(GameTestHelper h, boolean ares) {
         var player = player(h);
         var stack = new ItemStack(ares ? OlympusItems.SPEAR_OF_ARES.get() : OlympusItems.POSEIDON_TRIDENT.get());
@@ -1377,6 +1423,16 @@ public final class OlympusGameTests {
         }
     }
 
+    private static int adminCommand(ServerPlayer player, String command) {
+        var server = player.level().getServer();
+        var admin = server.createCommandSourceStack().withEntity(player);
+        try {
+            return server.getCommands().getDispatcher().execute("olympus " + command, admin);
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new AssertionError(command, e);
+        }
+    }
+
     private static void fourThrones(GameTestHelper h) {
         var data = Pantheon.get(h.getLevel().getServer());
         var players = new java.util.ArrayList<ServerPlayer>();
@@ -1385,7 +1441,9 @@ public final class OlympusGameTests {
                 var player = player(h);
                 players.add(player);
                 check(h, data.claim(god, player.getUUID(), god.name()), "Cannot assign " + god);
-                for (int i = 0; i < 15; i++) Trials.advance(player, true);
+                Trials.advance(player, true);
+                check(h, adminCommand(player, "quest completeall") == 1, "Complete remaining trials");
+                check(h, adminCommand(player, "quest completeall") == 0, "No repeat rewards");
                 if (god == God.POSEIDON) {
                     check(h, god.relics.size() == 2 && god.trials.get(12).target().equals("shipwreck"), "Poseidon path");
                     check(h, player.getInventory().getNonEquipmentItems().stream().anyMatch(s -> s.is(Items.HEART_OF_THE_SEA)),
@@ -1422,11 +1480,204 @@ public final class OlympusGameTests {
                 check(h, Kronos.summon(caller, true) == 0, "Second Kronos summoned");
                 var bosses = h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10));
                 check(h, bosses.size() == 1, "Kronos count");
-                bosses.getFirst().discard();
+                var boss = bosses.getFirst();
+                if (size == 4) boss.hurtServer(h.getLevel(), boss.damageSources().genericKill(), 10000);
+                boss.discard();
             }
+            long now = h.getLevel().getOverworldClockTime();
+            check(h, data.finale().getLongOr("nextSummon", 0) == now + 168000, "Seven days after victory");
+            check(h, Kronos.summon(caller, false) == 0, "Cooldown ignored");
+            data.finale().putLong("nextSummon", now + 1);
+            check(h, Kronos.remainingDays(h.getLevel()) == 1 && Kronos.summon(caller, false) == 0, "Last cooldown tick");
+            data.finale().putLong("nextSummon", now);
+            check(h, Kronos.summon(caller, false) == 1, "Rematch on day seven");
+            h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10)).forEach(Kronos::discard);
+            data.release(God.ZEUS);
+            data.finale().putLong("nextSummon", now + 168000);
+            check(h, adminCommand(caller, "kronos summon") == 1, "Admin bypasses cooldown and ascension");
+            check(h, adminCommand(caller, "kronos summon") == 0, "Admin cannot duplicate Kronos");
+            h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10)).forEach(Kronos::discard);
         } finally {
+            data.finale().remove("nextSummon");
             for (var god : God.values()) data.release(god);
         }
+        h.succeed();
+    }
+
+    private static Kronos finalPhaseBoss(GameTestHelper h, Vec3 origin) {
+        var boss = OlympusEntities.KRONOS.get().create(h.getLevel(), EntitySpawnReason.COMMAND);
+        boss.setPos(origin);
+        boss.setNoGravity(true);
+        boss.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        h.getLevel().addFreshEntity(boss);
+        boss.setHealth(boss.getMaxHealth() * 0.15F);
+        return boss;
+    }
+
+    private static void kronosPrison(GameTestHelper h) {
+        // FakePlayerNetHandler drops teleport packets without updating the server position.
+        var captive = preparePlayer(h, new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "Captive")) {
+            @Override
+            public void teleportTo(double x, double y, double z) {
+                setPos(x, y, z);
+            }
+        });
+        var ally = player(h);
+        // Keep other tests' players outside the enlarged encounter radius.
+        var start = captive.position().add(0, 60, 0);
+        var config = OlympusConfig.INSTANCE;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            captive.setPos(start);
+            captive.setOnGround(true);
+            ally.setPos(start.add(2, 0, 0));
+            ally.setShiftKeyDown(false);
+            var boss = finalPhaseBoss(h, start.add(0, 0, 3));
+            for (int i = 0; i < Math.min(30, config.kronosEnragedRecoveryTicks.get()); i++) boss.tick();
+            captive.setPos(start.add(-1, 0, 0));
+            boss.tick();
+            near(h, captive.distanceToSqr(start), 0, "Prison holds the nearest player");
+            if (attempt == 0) {
+                ally.setShiftKeyDown(true);
+                for (int i = 0; i < 19; i++) boss.tick();
+                captive.setPos(start.add(-1, 0, 0));
+                boss.tick();
+                near(h, captive.distanceToSqr(start), 0, "Full second required to break chains");
+            } else if (attempt == 1) {
+                ally.setGameMode(GameType.SPECTATOR);
+                boss.tick();
+                ally.setGameMode(GameType.SURVIVAL);
+            } else {
+                for (int i = 1; i < config.kronosPrisonSeconds.get() * 20; i++) boss.tick();
+            }
+            near(h, captive.getHealth(), 20 - (attempt == 2 ? config.kronosPrisonDamage.get() : 0),
+                    "Only an expired prison hurts the captive, aura suspended");
+            captive.setPos(start.add(-1, 0, 0));
+            boss.tick();
+            near(h, captive.distanceToSqr(start), 1, "Prison released after rescue, losing ally or timeout");
+            boss.discard();
+        }
+        h.succeed();
+    }
+
+    private static void kronosDivine(GameTestHelper h) {
+        var player = player(h);
+        // Keep both sides of the aura clear of the test structure walls.
+        player.setPos(player.position().add(0, 180, 0));
+        var config = OlympusConfig.INSTANCE;
+        var boss = finalPhaseBoss(h, player.position().add(0, 0, 3));
+        boss.setHealth(boss.getMaxHealth() * 0.16F);
+        boss.tick();
+        check(h, !boss.isDivine(), "No premature divine phase");
+        boss.setHealth(boss.getMaxHealth() * 0.15F);
+        player.setOnGround(true);
+        boss.tick();
+        check(h, boss.isDivine(), "Divine form at exactly 15 percent");
+        boss.heal(10);
+        for (int i = 1; i < config.kronosAuraIntervalTicks.get() - 1; i++) {
+            boss.tick();
+            if (i == config.kronosEnragedRecoveryTicks.get()) {
+                player.setPos(boss.position().add(0, 0, config.kronosAuraRadius.get() - 1));
+            }
+        }
+        check(h, boss.isDivine(), "Soul healing cannot undo divine form");
+        near(h, player.getHealth(), 20, "Aura has an initial warning");
+        var outside = player(h);
+        outside.setPos(boss.position().add(0, 0, -config.kronosAuraRadius.get() - 1));
+        boss.tick();
+        near(h, player.getHealth(), 20 - config.kronosAuraDamage.get(), "Divine pulse hits in range");
+        near(h, outside.getHealth(), 20, "Outside the fire ring is safe");
+        boss.discard();
+        h.succeed();
+    }
+
+    private static void kronosCombat(GameTestHelper h) {
+        var player = player(h);
+        var boss = OlympusEntities.KRONOS.get().create(h.getLevel(), EntitySpawnReason.COMMAND);
+        // Run above the test barriers so distant targets remain in sight.
+        player.setPos(player.position().add(0, 120, 0));
+        var origin = player.position().add(0, 0, 4);
+        boss.setPos(origin);
+        boss.setNoGravity(true);
+        boss.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        h.getLevel().addFreshEntity(boss);
+        player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300);
+        player.setHealth(300);
+        var config = OlympusConfig.INSTANCE;
+        float damage = config.kronosDamage.get();
+        int recovery = config.kronosRecoveryTicks.get();
+        int enragedRecovery = config.kronosEnragedRecoveryTicks.get();
+        float multiplier = config.kronosEnragedDamageMultiplier.get().floatValue();
+
+        for (int i = 0; i < 65; i++) boss.tick();
+        near(h, player.getHealth(), 300, "Time fracture gives a full warning");
+        player.setPos(origin.add(8, 0, 0));
+        boss.tick();
+        near(h, player.getHealth(), 300, "Time fracture stays at the marked position");
+        for (int i = 0; i < recovery + 17; i++) boss.tick();
+        near(h, player.getHealth(), 300, "Sickle windup");
+        boss.setHealth(boss.getMaxHealth() - 20);
+        var ally = player(h);
+        ally.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        ally.setHealth(100);
+        ally.setPos(origin.add(8, 0, 1));
+        boss.tick();
+        near(h, boss.getHealth(), boss.getMaxHealth() - 20 + Math.min(1.5 * damage, config.kronosSoulHealCap.get()),
+                "Soul drain is capped across both players");
+        near(h, player.getHealth(), 300 - 1.5 * damage, "Sickle strikes inside the arc");
+
+        player.damageCooldownTime = 0;
+        ally.damageCooldownTime = 0;
+        ally.setPos(origin.add(20, 0, 0));
+        float beforeWave = ally.getHealth();
+        for (int i = 0; i < recovery + 22; i++) boss.tick();
+        player.setPos(origin.add(8, 1, 0));
+        for (int i = 0; i < 15; i++) boss.tick();
+        near(h, player.getHealth(), 300 - 1.5 * damage, "Jump clears the fire ring");
+
+        near(h, ally.getHealth(), Math.max(0, beforeWave - damage), "Wave reaches twenty blocks");
+        ally.setGameMode(GameType.SPECTATOR);
+        boss.setHealth(boss.getMaxHealth() / 2);
+        player.setPos(origin.add(8, 0, 0));
+        for (int i = 0; i < Math.min(recovery, enragedRecovery); i++) boss.tick();
+        player.setPos(origin.add(8, 0, -6.6));
+        ally.setGameMode(GameType.SURVIVAL);
+        ally.damageCooldownTime = 0;
+        ally.setPos(origin.add(38, 0, 1.8));
+        float beforeBeam = ally.getHealth();
+        for (int i = 0; i < 24; i++) boss.tick();
+        float afterBeam = 300 - 1.5F * damage - 1.5F * damage * multiplier;
+        near(h, player.getHealth(), afterBeam, "Enraged side beam");
+        near(h, ally.getHealth(), beforeBeam - 1.5F * damage * multiplier, "Wide beam reaches beyond 32 blocks");
+
+        player.damageCooldownTime = 0;
+        player.setPos(origin.add(16, 0, 0));
+        ally.setPos(origin.add(-2, 0, 0));
+        for (int i = 0; i < enragedRecovery + 29; i++) boss.tick();
+        check(h, !player.hasEffect(MobEffects.SLOWNESS), "Clock grants time to reach safety");
+        boss.tick();
+        check(h, player.hasEffect(MobEffects.SLOWNESS) && player.hasEffect(MobEffects.MINING_FATIGUE),
+                "Time field slows movement and attacks");
+        check(h, !ally.hasEffect(MobEffects.SLOWNESS), "Gold circle protects the second player");
+        ally.setGameMode(GameType.SPECTATOR);
+
+        for (int i = 0; i < enragedRecovery + 17; i++) boss.tick();
+        player.setPos(origin.add(2, 0, 0));
+        boss.tick();
+        near(h, player.getHealth(), afterBeam, "Moving escapes first bolt");
+        player.setPos(origin.add(4.5, 0, 0));
+        for (int i = 0; i < 15; i++) boss.tick();
+        float bolt = damage * config.kronosStormDamageMultiplier.get().floatValue() * multiplier;
+        near(h, player.getHealth(), afterBeam - bolt, "Second bolt targets the new position");
+        player.damageCooldownTime = 0;
+        for (int i = 0; i < 15; i++) boss.tick();
+        near(h, player.getHealth(), afterBeam - 2 * bolt, "Third bolt strikes once");
+        player.damageCooldownTime = 0;
+        for (int i = 0; i < enragedRecovery + 35; i++) boss.tick();
+        near(h, player.getHealth(), afterBeam - 2 * bolt, "Shorter recovery preserves the fracture warning");
+        player.setPos(player.position().add(3.5, 0, 0));
+        boss.tick();
+        near(h, player.getHealth(), afterBeam - 2 * bolt - 2 * damage * multiplier, "Enraged follow-up fracture");
+        boss.discard();
         h.succeed();
     }
 

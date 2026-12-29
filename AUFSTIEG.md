@@ -36,7 +36,7 @@ Unter **Optionen → Steuerung → Tastenbelegung → Olympus** kannst du alle d
 | Hades | Absorption | Amulett | Helm | Bident | 20 Baby-Zombies (20 s) |
 | Ares | Resistenz | Speer | Schild | Helm | Schnelle Treffer, mehr Schaden und Lebensraub |
 
-Die neuen Relikte funktionieren mit Rechtsklick in der Hand. Zeus’ Krone markiert sichtbare Feinde und der Donnerkeil trifft das anvisierte Monster. Die Armbänder und die bisherigen Kopfreliquien bleiben Curios. Hades’ 20 Baby-Zombies folgen seinem Angriffsziel und despawnen nach 20 Sekunden. Bei Ares verlängern Kills den Rausch höchstens auf die doppelte Dauer. Die Abklingzeiten betragen standardmäßig 60 Sekunden für den Segen, 25 für die neuen Relikte und 180 für die ultimative Fähigkeit. Die Werte stehen unter `[ascent]` in der synchronisierten Serverkonfiguration.
+Zeus’ Krone markiert per Rechtsklick sichtbare Feinde. Der Donnerkeil hat die Nahkampfwerte eines Dreizacks. Halte die Benutzen-Taste mindestens eine halbe Sekunde und lass los. Am Einschlagort schlägt ein Blitz ein. Der erste getroffene Mob nimmt Blitzschaden, auch wenn es ein Tier ist. Verbündete und gebundene Begleiter bleiben geschützt. Die Waffe bleibt in der Hand. Die Armbänder und die bisherigen Kopfreliquien bleiben Curios. Hades’ 20 Baby-Zombies folgen seinem Angriffsziel und despawnen nach 20 Sekunden. Bei Ares verlängern Kills den Rausch höchstens auf die doppelte Dauer. Die Abklingzeiten betragen standardmäßig 60 Sekunden für den Segen, 3 für den Donnerkeil, 25 für die Krone und 180 für die ultimative Fähigkeit. Die Werte stehen unter `[ascent]` in der synchronisierten Serverkonfiguration.
 
 Alle elf exklusiven Relikte stehen im Todesschutz. Ungesiegelte Altstücke und fremde Kopien bleiben ohne göttliche Funktion. Ist das Inventar bei der Vergabe voll oder ging ein Stück verloren, einen Leitstein in die Haupthand nehmen und `/olympus recall 1`, `/olympus recall 2` oder `/olympus recall 3` eingeben. Die Nummer entspricht der Reihenfolge von Kapitel II bis IV. Poseidon kann nur Krone (1) und Dreizack (2) zurückrufen. Das Herz des Meeres ist eine normale Opfergabe. Ein Ersatz ist ein neues Exemplar ohne alte Verzauberungen. Das vorherige Siegel verfällt.
 
@@ -87,7 +87,30 @@ Nach dem Aufstieg ruft die ultimative Fähigkeit („Armee der Verdammten“, st
 
 ## Kronos allein oder in der Gruppe
 
-Wer Kronos ruft, muss alle 15 eigenen Prüfungen abgeschlossen haben. Der Server zählt die aufgestiegenen Gottheiten innerhalb von 16 Blöcken, einschließlich der rufenden Person. Bei einer bis drei Gottheiten erscheint eine Warnung. Bestätige innerhalb von 30 Sekunden, sonst fragt das Spiel erneut. Bei vier Gottheiten beginnt der Kampf direkt. Kronos bleibt gleich stark. Wählt eine freie, ebene Fläche mit mindestens sechs Blöcken Kopffreiheit. Der Rufende schaut auf den Spawnort etwa sechs Blöcke vor sich und klickt im Buch auf „Kronos rufen“. Der Kampf ist einmal pro Welt vorgesehen. Kronos erscheint als übergroßes Witherskelett mit Goldhelm, Uhr und Netherithacke. Verlasst die blauen Kreise innerhalb von 2,5 Sekunden. Unter halber Gesundheit folgen die Angriffe schneller. Beim Sieg gibt es vier Nethersterne für die Gruppe.
+Wer Kronos ruft, muss alle 15 eigenen Prüfungen abgeschlossen haben. Der Server zählt die aufgestiegenen Gottheiten innerhalb von 16 Blöcken, einschließlich der rufenden Person. Bei einer bis drei Gottheiten erscheint eine Warnung. Bestätige innerhalb von 30 Sekunden, sonst fragt das Spiel erneut. Bei vier Gottheiten beginnt der Kampf direkt. Kronos bleibt gleich stark. Wählt eine freie, ebene Fläche mit mindestens sechs Blöcken Kopffreiheit. Der Rufende schaut auf den Spawnort etwa sechs Blöcke vor sich und klickt im Buch auf „Kronos rufen“. Sieben Spieltage nach jedem Sieg könnt ihr Kronos erneut rufen. Die Frist gilt weltweit und folgt der Uhr der Oberwelt, einschließlich übersprungener Nächte. Im Buch seht ihr die aufgerundete Restzeit in Tagen. Beim Sieg gibt es vier Nethersterne für die Gruppe.
+
+- **Zeitbruch** markiert eure Positionen mit blauen Kreisen mit vier Blöcken Radius. Verlasst sie innerhalb von 1,8 Sekunden, sonst erleidet ihr Schaden und werdet verlangsamt.
+- **Seelenschnitt** trifft den Halbkreis neun Blöcke vor Kronos. Lauft hinter ihn oder aus der Reichweite. Die Sichel heilt Kronos um die Hälfte der verlorenen Lebenspunkte, höchstens zehn Punkte pro Schwung über alle Getroffenen hinweg.
+- **Titanenstampfer** schickt einen Feuerring in 0,8 Sekunden 24 Blöcke weit über den Boden. Springt kurz bevor er euch erreicht.
+- **Zeitstrahl** reicht 40 Blöcke weit. Verlasst den vier Blöcke breiten Streifen zwischen den weißen Linien.
+- **Stundenglas** zeichnet ein Zifferblatt auf den Boden. Nach 1,5 Sekunden trifft es alle zwischen dem goldenen Innenkreis und den blauen Stundenmarken. Innerhalb von vier Blöcken oder mehr als 20 Blöcke entfernt seid ihr sicher. Wer getroffen wird, bewegt sich zwei Sekunden lang langsamer und schlägt langsamer zu.
+- **Donnerzorn** folgt ab Phase zwei auf das Stundenglas. Verlasst die Funkenkreise. Nach dem ersten Einschlag markiert Kronos noch zweimal eure aktuelle Position. Zwischen den Einschlägen habt ihr jeweils 0,75 Sekunden.
+
+Ab halber Gesundheit färbt sich der Bossbalken rot. Kronos feuert drei Zeitstrahlen gleichzeitig und verursacht 25 % mehr Schaden. Die Pause zwischen Angriffen sinkt von 0,7 auf 0,3 Sekunden. Die Warnzeiten bleiben gleich. Unter `[ascent]` regeln `kronosRecoveryTicks` und `kronosEnragedRecoveryTicks` die Pausen in Spielticks und `kronosEnragedDamageMultiplier` den Schadensfaktor der zweiten Phase. Mit `kronosSoulHealCap`, `kronosStasisTicks` und `kronosStormDamageMultiplier` könnt ihr das Heilungslimit, die Dauer der Verlangsamung und den Blitzschaden anpassen.
+
+### Seelengefängnis ab Phase zwei
+
+Beim Wechsel in Phase zwei und nach Donnerzorn kann Kronos den nächsten Spieler auf dem Boden fesseln. Dazu muss ein zweiter kämpfender Spieler innerhalb von 16 Blöcken Sicht auf das Ziel haben. Allein bleibt ihr verschont.
+
+**Befreiung** – Geht auf höchstens 2,5 Blöcke an den Gefangenen heran und haltet die Schleichen-Taste eine Sekunde ohne Unterbrechung. Haltet dabei Sichtkontakt. Die blauen Gitterstäbe werden grün. Die Aktionsleiste zeigt die verbleibende Zeit und den Fortschritt. Nach acht Sekunden zerbricht das Gefängnis und der Gefangene erleidet 16 Schadenspunkte. Verlässt der letzte Helfer den Kampf, löst sich der Käfig ohne Schaden auf.
+
+### Göttliche Form bei 15 % Leben
+
+Der Bossbalken wird goldgelb und die Rüstung brennt. Kronos behält das Tempo und die Fähigkeiten der zweiten Phase. Selbst wenn ihn der Seelenschnitt heilt, bleibt die göttliche Form aktiv. Der Feuerring zeigt die Reichweite der Aura an. Alle zwei Sekunden verursacht sie acht Schadenspunkte im Umkreis von acht Blöcken. Geht vor dem Puls auf Abstand oder hinter Deckung. Während einer Gefangenschaft pausieren die Aura und die übrigen Angriffe.
+
+Bestehende Konfigurationen behalten ihre Werte. Für das neue Standardtempo und die größere Aura setzt in `[ascent]` die Werte `kronosRecoveryTicks = 14`, `kronosEnragedRecoveryTicks = 6`, `kronosAuraRadius = 8` und `kronosAuraIntervalTicks = 40`.
+
+Unter `[ascent]` steuern `kronosPrisonSeconds` und `kronosPrisonDamage` das Zeitlimit und den Schaden bei einer gescheiterten Rettung. Für die Aura gibt es `kronosAuraRadius` in Blöcken, `kronosAuraDamage` in Schadenspunkten und `kronosAuraIntervalTicks` in Spielticks.
 
 ## Verwaltung
 
@@ -101,7 +124,9 @@ Nur Administratoren können die folgenden Befehle benutzen. Als Gottheit sind `z
 | `/olympus god reset <Spieler>` | Wahl und Fortschritt des Online-Spielers zurücksetzen |
 | `/olympus quest reset <Spieler>` | Platz behalten, Prüfungen und Siegel zurücksetzen |
 | `/olympus quest complete <Spieler>` | Genau die aktive Prüfung abschließen |
+| `/olympus quest completeall [Spieler]` | Alle übrigen Prüfungen des gewählten Pfades samt Belohnungen abschließen. Ohne Ziel für dich selbst, mit `@a` für alle Online-Spieler mit Pfad. |
+| `/olympus kronos summon [Spieler]` | Kronos direkt vor dir oder dem Ziel rufen, auch ohne Aufstieg und während der Wartezeit. Ein aktiver Kronos verhindert einen zweiten Ruf. |
 
 ## Prüfung
 
-Gradle hat mit Java 25 und den Aufgaben `build :neoforge:verifyMigration` das JAR gebaut. Alle 73 Server-GameTests und der Clientlauf mit 710 Spielticks haben bestanden. Geprüft wurden unter anderem die Erstauswahl im Client, die Rückgabe von Altstücken, Reservierung, Siegelwechsel, Speicherformat, Todesschutz-Tags, die Beschwörung in allen vier Gruppengrößen sowie Zeus’ Segen, Blitzschaden und Reichweite. Der Vierertest nutzt simulierte Spieler und überspringt die Aufgaben über die Abschlussfunktion. Spielbalance, Dauer der Questwege und der komplette Kampf mit vier echten Spielern bleiben im Spiel zu erproben.
+Gradle hat mit Java 25 und den Aufgaben `build :neoforge:verifyMigration` das JAR gebaut. Die Server-GameTests und der Clientlauf prüfen den Aufstieg und den Kampf gegen Kronos. Geprüft wurden unter anderem die Erstauswahl im Client, die Rückgabe von Altstücken, Reservierung, Siegelwechsel, Speicherformat, Todesschutz-Tags, die Beschwörung in allen vier Gruppengrößen sowie Zeus’ Segen, Blitzschaden und Reichweite. Der Vierertest nutzt simulierte Spieler und prüft `quest completeall`, die Sieben-Tage-Frist und den direkten Adminruf. Spielbalance, Dauer der Questwege und der komplette Kampf mit vier echten Spielern bleiben im Spiel zu erproben.

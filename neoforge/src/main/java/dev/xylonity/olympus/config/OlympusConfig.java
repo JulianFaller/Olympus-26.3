@@ -176,11 +176,23 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue ultimateRadius;
     public final ModConfigSpec.IntValue ultimateDamage;
     public final ModConfigSpec.IntValue relicCooldown;
+    public final ModConfigSpec.IntValue thunderboltCooldown;
     public final ModConfigSpec.IntValue thunderboltDamage;
     public final ModConfigSpec.IntValue relicRange;
     public final ModConfigSpec.IntValue blessingCooldown;
     public final ModConfigSpec.IntValue kronosHealth;
     public final ModConfigSpec.IntValue kronosDamage;
+    public final ModConfigSpec.IntValue kronosRecoveryTicks;
+    public final ModConfigSpec.IntValue kronosEnragedRecoveryTicks;
+    public final ModConfigSpec.DoubleValue kronosEnragedDamageMultiplier;
+    public final ModConfigSpec.IntValue kronosPrisonSeconds;
+    public final ModConfigSpec.IntValue kronosPrisonDamage;
+    public final ModConfigSpec.IntValue kronosAuraRadius;
+    public final ModConfigSpec.IntValue kronosAuraDamage;
+    public final ModConfigSpec.IntValue kronosAuraIntervalTicks;
+    public final ModConfigSpec.IntValue kronosSoulHealCap;
+    public final ModConfigSpec.IntValue kronosStasisTicks;
+    public final ModConfigSpec.DoubleValue kronosStormDamageMultiplier;
 
     private OlympusConfig(final ModConfigSpec.Builder builder) {
         builder.push("ascent");
@@ -193,11 +205,23 @@ public final class OlympusConfig {
         ultimateRadius = builder.defineInRange("ultimateRadius", 14, 1, 64);
         ultimateDamage = builder.defineInRange("ultimateDamage", 12, 1, 64);
         relicCooldown = builder.defineInRange("relicCooldown", 25, 1, 3600);
+        thunderboltCooldown = builder.defineInRange("thunderboltCooldown", 3, 1, 3600);
         thunderboltDamage = builder.defineInRange("thunderboltDamage", 16, 1, 64);
         relicRange = builder.defineInRange("relicRange", 32, 1, 64);
         blessingCooldown = builder.defineInRange("blessingCooldown", 60, 1, 3600);
         kronosHealth = builder.defineInRange("kronosHealth", 600, 1, 1024);
         kronosDamage = builder.defineInRange("kronosDamage", 12, 1, 64);
+        kronosPrisonSeconds = builder.defineInRange("kronosPrisonSeconds", 8, 3, 30);
+        kronosPrisonDamage = builder.defineInRange("kronosPrisonDamage", 16, 1, 64);
+        kronosAuraRadius = builder.defineInRange("kronosAuraRadius", 8, 2, 16);
+        kronosAuraDamage = builder.defineInRange("kronosAuraDamage", 8, 1, 64);
+        kronosAuraIntervalTicks = builder.defineInRange("kronosAuraIntervalTicks", 40, 20, 200);
+        kronosSoulHealCap = builder.defineInRange("kronosSoulHealCap", 10, 0, 100);
+        kronosStasisTicks = builder.defineInRange("kronosStasisTicks", 40, 1, 200);
+        kronosStormDamageMultiplier = builder.defineInRange("kronosStormDamageMultiplier", 0.75, 0.1, 4.0);
+        kronosRecoveryTicks = builder.defineInRange("kronosRecoveryTicks", 14, 1, 200);
+        kronosEnragedRecoveryTicks = builder.defineInRange("kronosEnragedRecoveryTicks", 6, 1, 200);
+        kronosEnragedDamageMultiplier = builder.defineInRange("kronosEnragedDamageMultiplier", 1.25, 1.0, 4.0);
         builder.pop();
         builder.push("hoplites");
         hopliteHealth = builder.defineInRange("hopliteHealth", 36, 1, 1000);

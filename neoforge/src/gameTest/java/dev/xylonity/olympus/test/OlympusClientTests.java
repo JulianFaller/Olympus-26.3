@@ -21,6 +21,8 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
@@ -49,6 +51,7 @@ public final class OlympusClientTests {
     private static final Identifier STUN = Olympus.of("lightning_stun");
     private static final List<String> CHECKS = new ArrayList<>();
     private static int ticks;
+    private static volatile int titanId;
     private static int worldTicks;
     private static volatile int headTargetId;
     private static volatile int nearStormTarget;
@@ -315,6 +318,12 @@ public final class OlympusClientTests {
             var server = client.getSingleplayerServer();
             server.execute(() -> {
                 var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                // Repeated runs can leave identical husks at the same coordinates in the copied world.
+                var lane = player.getBoundingBox().expandTowards(0, 0, 12).inflate(1);
+                for (var old : player.level().getEntities(player, lane)) {
+                    if (old.getType() == OlympusEntities.KRONOS.get() || old.getType() == net.minecraft.world.entity.EntityTypes.HUSK
+                            || old instanceof net.minecraft.world.entity.item.ItemEntity) old.discard();
+                }
                 nearStormTarget = stormTarget(player, 5);
                 farStormTarget = stormTarget(player, 10.5);
             });
@@ -325,6 +334,145 @@ public final class OlympusClientTests {
             var far = (net.minecraft.world.entity.Mob) client.level.getEntity(farStormTarget);
             check(near != null && near.getHealth() == 64, "Three remaining Zeus strikes after entering the storm");
             check(far != null && far.getHealth() == 100, "Zeus storm respects ten-block radius");
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                player.getInventory().clearContent();
+                player.getInventory().setSelectedSlot(0);
+                dev.xylonity.olympus.common.ascent.Relics.issue(player, God.ZEUS, 2);
+            });
+        }
+        if (worldTicks == 730 || worldTicks == 746) {
+            check(client.player.getMainHandItem().is(OlympusItems.THUNDERBOLT.get()), "Zeus holds thunderbolt");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "thunderbolt-" + worldTicks + ".png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 732) client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        if (worldTicks == 750) {
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                player.level().getEntity(nearStormTarget).discard();
+            });
+        }
+        if (worldTicks == 755) {
+            client.player.setYRot(0);
+            client.player.setXRot(2);
+            client.options.keyUse.setDown(true);
+            client.gameMode.useItem(client.player, InteractionHand.MAIN_HAND);
+        }
+        if (worldTicks == 767 || worldTicks == 776 || worldTicks == 784) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "thunderbolt-charge-" + worldTicks + ".png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 769) client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        if (worldTicks == 778) client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        if (worldTicks == 786) {
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+            check(client.player.isUsingItem(), "Charging the thunderbolt");
+            client.options.keyUse.setDown(false);
+        }
+        if (worldTicks == 795) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "thunderbolt-impact.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 810) {
+            var target = (net.minecraft.world.entity.Mob) client.level.getEntity(farStormTarget);
+            check(client.player.getCooldowns().isOnCooldown(client.player.getMainHandItem()), "Thunderbolt throw cooldown");
+            check(target != null && target.getHealth() == 100 - dev.xylonity.olympus.config.OlympusConfig.INSTANCE.thunderboltDamage.get(),
+                    "Thrown thunderbolt struck the distant monster");
+            client.player.setYRot(0);
+            client.player.setXRot(-6);
+            client.gui.hud.toggle();
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                var level = player.level();
+                level.getEntity(farStormTarget).discard();
+                player.removeAllEffects();
+                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                var titan = OlympusEntities.KRONOS.get().create(level, EntitySpawnReason.COMMAND);
+                titan.setPos(player.position().add(1.7, 0, 8));
+                titan.setNoGravity(true);
+                titan.setNoAi(true);
+                titan.setYRot(180);
+                titan.setYBodyRot(180);
+                titan.setYHeadRot(180);
+                level.addFreshEntity(titan);
+                titanId = titan.getId();
+            });
+        }
+        if (worldTicks == 855) {
+            var titan = client.level.getEntity(titanId);
+            check(titan != null && titan.getBbHeight() > 5, "Kronos appears at titan scale");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "kronos.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 860) {
+            client.getSingleplayerServer().execute(() -> {
+                var titan = (net.minecraft.world.entity.Mob) client.getSingleplayerServer().overworld().getEntity(titanId);
+                titan.setPos(titan.position().add(-3.5, 0, 0));
+                titan.setYRot(-90);
+                titan.setYBodyRot(-90);
+                titan.setYHeadRot(-90);
+            });
+        }
+        if (worldTicks == 880) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "kronos-side.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 890) {
+            var server = client.getSingleplayerServer();
+            client.player.setXRot(4);
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                var titan = (net.minecraft.world.entity.Mob) player.level().getEntity(titanId);
+                titan.setPos(player.position().add(0, 0, 10));
+                titan.setHealth(titan.getMaxHealth() / 2);
+                titan.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+                player.setGameMode(GameType.SURVIVAL);
+                // Keep the stationary test player on the platform through the wave and ray.
+                player.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+                player.addEffect(new MobEffectInstance(MobEffects.RESISTANCE, 400, 4, false, false));
+                titan.setNoAi(false);
+            });
+        }
+        // Fracture, two rays, wave and stasis, each preceded by recovery.
+        int pause = dev.xylonity.olympus.config.OlympusConfig.INSTANCE.kronosEnragedRecoveryTicks.get();
+        int clockHit = 890 + 5 * pause + 36 + 24 + 37 + 24 + 30;
+        int stormEnd = clockHit + pause + 18 + 2 * 15;
+        if (worldTicks == clockHit - 12 || worldTicks == clockHit + pause + 12) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, worldTicks == clockHit - 12 ? "kronos-clock.png" : "kronos-storm.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == clockHit + 12) {
+            var slow = client.player.getEffect(MobEffects.SLOWNESS);
+            check(slow != null && slow.getAmplifier() == 3, "Kronos time field reaches the client");
+        }
+        if (worldTicks == stormEnd) {
+            var server = client.getSingleplayerServer();
+            client.player.setXRot(-6);
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                var titan = (dev.xylonity.olympus.common.ascent.Kronos) player.level().getEntity(titanId);
+                titan.setHealth(titan.getMaxHealth() * 0.15F);
+            });
+        }
+        if (worldTicks == stormEnd + pause + 22) {
+            var titan = (dev.xylonity.olympus.common.ascent.Kronos) client.level.getEntity(titanId);
+            check(titan.isDivine(), "Divine armor is synchronized to the client");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "kronos-divine.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 1275) {
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                player.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0);
+                player.removeAllEffects();
+                player.level().getEntity(titanId).discard();
+            });
+        }
+        if (worldTicks == 1285) {
+            client.gui.hud.toggle();
             CHECKS.add("Entity renderers, custom particle groups, Curios glow/glint and payload handlers exercised");
             writeReport(true, "");
             finished = true;
@@ -421,6 +569,9 @@ public final class OlympusClientTests {
         // Keep the rendering fixtures clear of terrain and previously generated test structures.
         BlockPos origin = new BlockPos(player.getBlockX(), 160, player.getBlockZ());
         player.teleportTo(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        // A persistent titan from a previous run can intercept the thunderbolt.
+        for (var old : level.getEntitiesOfClass(dev.xylonity.olympus.common.ascent.Kronos.class,
+                player.getBoundingBox().inflate(32))) old.discard();
         for (int x = -8; x <= 8; x++) {
             for (int z = -8; z <= 8; z++) {
                 level.setBlockAndUpdate(origin.offset(x, -1, z), Blocks.STONE.defaultBlockState());

@@ -15,6 +15,7 @@ import dev.xylonity.olympus.common.item.PersephoneCupItem;
 import dev.xylonity.olympus.common.item.PoppyOfDemeterItem;
 import dev.xylonity.olympus.common.item.AmuletOfHadesItem;
 import dev.xylonity.olympus.common.item.PoseidonTridentItem;
+import dev.xylonity.olympus.common.item.ThunderboltItem;
 import dev.xylonity.olympus.common.item.PoseidonCrownItem;
 import dev.xylonity.olympus.common.item.HadesBidentItem;
 import dev.xylonity.olympus.common.item.SpearOfAresItem;
@@ -50,7 +51,10 @@ public class OlympusItems {
     public static final DeferredItem<SpawnEggItem> SIREN_SPAWN_EGG = ITEMS.registerItem("siren_spawn_egg", SpawnEggItem::new,
             properties -> properties.spawnEgg(OlympusEntities.SIREN.get()));
     public static final DeferredItem<Item> ZEUS_CROWN = ITEMS.registerSimpleItem("zeus_crown", p -> p.stacksTo(1).rarity(Rarity.EPIC));
-    public static final DeferredItem<Item> THUNDERBOLT = ITEMS.registerSimpleItem("thunderbolt", p -> p.stacksTo(1).rarity(Rarity.EPIC));
+    public static final DeferredItem<ThunderboltItem> THUNDERBOLT = ITEMS.registerItem("thunderbolt", ThunderboltItem::new, p -> p
+            .rarity(Rarity.EPIC).durability(2000).component(DataComponents.UNBREAKABLE, Unit.INSTANCE)
+            .attributes(TridentItem.createAttributes()).component(DataComponents.TOOL, TridentItem.createToolProperties())
+            .component(DataComponents.WEAPON, new Weapon(1)));
     public static final DeferredItem<Item> HYDRA_FANG = ITEMS.registerSimpleItem("hydra_fang", properties -> properties.rarity(Rarity.RARE));
 
     public static final DeferredItem<SpawnEggItem> MEDUSA_SPAWN_EGG = ITEMS.registerItem("medusa_spawn_egg", SpawnEggItem::new,
