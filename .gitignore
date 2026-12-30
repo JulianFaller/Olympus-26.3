@@ -17,6 +17,8 @@ out
 # gradle
 build
 .gradle
+*.ps1
+
 
 # other
 eclipse

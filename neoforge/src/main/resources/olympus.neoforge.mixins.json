@@ -6,6 +6,7 @@
   "mixins": [
     "AbstractArrowMixin",
     "AnvilMenuMixin",
+    "ChunkGeneratorStructureStateAccessor",
     "EntityMixin",
     "LivingEntityMixin"
   ],

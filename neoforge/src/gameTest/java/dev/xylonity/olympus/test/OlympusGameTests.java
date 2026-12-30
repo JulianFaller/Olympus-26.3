@@ -152,6 +152,7 @@ public final class OlympusGameTests {
         add("projectiles_spawn_and_tick", OlympusGameTests::projectileLifecycle);
         add("weapon_attributes_and_attack_animation", OlympusGameTests::weaponAttributes);
         add("worldgen_and_loot_resources", OlympusGameTests::dataResources);
+        add("olympus_structure_spacing", OlympusGameTests::structureSpacing);
         add("elite_harpy_projectile_bypasses_damage_cooldown", h -> harpyProjectileDamage(h, true));
         add("normal_harpy_projectile_respects_damage_cooldown", h -> harpyProjectileDamage(h, false));
         add("trident_direct_and_splash_damage", OlympusGameTests::tridentDamage);
@@ -1751,6 +1752,61 @@ public final class OlympusGameTests {
         var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
         check(h, !template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.PARTHENON_SPAWNER.get()).isEmpty(), "Parthenon template lost its spawner during data fixing");
         check(h, !template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.LOCKED_CHEST.get()).isEmpty(), "Parthenon template lost locked chests during data fixing");
+        h.succeed();
+    }
+
+    private static void structureSpacing(GameTestHelper h) {
+        var registry = h.getLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.STRUCTURE_SET);
+        int olympusSets = 0;
+        for (var entry : registry.listElements().toList()) {
+            if (!entry.key().identifier().getNamespace().equals(Olympus.MOD_ID)) {
+                continue;
+            }
+            olympusSets++;
+            var placement = entry.value().placement();
+            check(h, placement instanceof dev.xylonity.olympus.common.worldgen.placement.OlympusSpacedPlacement,
+                    "Expected OlympusSpacedPlacement on " + entry.key().identifier());
+            var spaced = (dev.xylonity.olympus.common.worldgen.placement.OlympusSpacedPlacement) placement;
+            check(h, spaced.minDistanceBlocks() == 300, "Expected 300-block minimum distance on " + entry.key().identifier());
+            check(h, spaced.separation() >= 19, "Expected separation >= 19 chunks on " + entry.key().identifier());
+            if (entry.key().identifier().getPath().equals("celestial_parthenon")) {
+                check(h, spaced.spacing() == 24, "Expected celestial_parthenon spacing to stay 24");
+            }
+        }
+        check(h, olympusSets == 9, "Expected 9 Olympus structure sets, found " + olympusSets);
+
+        var state = h.getLevel().getChunkSource().getGeneratorState();
+        var active = new java.util.ArrayList<net.minecraft.world.level.ChunkPos>();
+        var activeNames = new java.util.ArrayList<String>();
+        long seed = state.getLevelSeed();
+        for (var holder : state.possibleStructureSets()) {
+            if (!(holder.value().placement() instanceof dev.xylonity.olympus.common.worldgen.placement.OlympusSpacedPlacement spaced)) {
+                continue;
+            }
+            String name = holder.unwrapKey().map(k -> k.identifier().toString()).orElse("unknown");
+            int s = spaced.spacing();
+            int cells = Math.floorDiv(160, s) + 1;
+            for (int gx = -cells; gx <= cells; gx++) {
+                for (int gz = -cells; gz <= cells; gz++) {
+                    var pos = spaced.getPotentialStructureChunk(seed, gx * s, gz * s);
+                    if (spaced.isStructureChunk(state, pos.x(), pos.z())) {
+                        active.add(pos);
+                        activeNames.add(name);
+                    }
+                }
+            }
+        }
+        check(h, active.size() >= 10, "Expected multiple active Olympus structure placements in test scan, found " + active.size());
+        for (int i = 0; i < active.size(); i++) {
+            for (int j = i + 1; j < active.size(); j++) {
+                long dx = (long) (active.get(i).x() - active.get(j).x()) * 16L;
+                long dz = (long) (active.get(i).z() - active.get(j).z()) * 16L;
+                long distSq = dx * dx + dz * dz;
+                check(h, distSq >= 300L * 300L,
+                        "Olympus structures too close (" + Math.sqrt(distSq) + " blocks): "
+                                + activeNames.get(i) + " at " + active.get(i) + " vs " + activeNames.get(j) + " at " + active.get(j));
+            }
+        }
         h.succeed();
     }
 }

@@ -1,9 +1,11 @@
 {
   "placement": {
-    "type": "minecraft:random_spread",
+    "type": "olympus:spaced_random_spread",
     "salt": 8713152,
-    "separation": 7,
-    "spacing": 23
+    "separation": 19,
+    "spacing": 31,
+    "min_distance_blocks": 300,
+    "priority": 30
   },
   "structures": [
     {
