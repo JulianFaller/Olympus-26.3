@@ -8,6 +8,7 @@
     "absolute": -1
   },
   "project_start_to_heightmap": "WORLD_SURFACE_WG",
+  "liquid_settings": "ignore_waterlogging",
   "start_pool": "olympus:spartan_barracks",
   "step": "surface_structures",
   "terrain_adaptation": "beard_thin",

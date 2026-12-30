@@ -24,6 +24,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -82,7 +83,12 @@ public final class OlympusClientTests {
             checkOlympusKeys(client);
             check(client.getShaderManager().isPostEffectValid(STUN, LevelTargetBundle.MAIN_TARGETS), "Lightning post-effect definition loaded");
             check(client.getShaderManager().getPostChain(STUN, LevelTargetBundle.MAIN_TARGETS) != null, "Lightning post-effect compiled");
+            var tab = OlympusCreativeModeTabs.OLYMPUS.get();
+            tab.buildContents(new CreativeModeTab.ItemDisplayParameters(client.level.enabledFeatures(), false, client.level.registryAccess()));
             for (var entry : OlympusItems.ITEMS.getEntries()) {
+                check(tab.getDisplayItems().stream().filter(stack -> stack.is(entry.get())).count() == 1,
+                        "Creative tab must contain exactly one " + entry.getId());
+                check(tab.contains(entry.get().getDefaultInstance()), "Creative search missing " + entry.getId());
                 for (var context : List.of(ItemDisplayContext.GUI, ItemDisplayContext.FIRST_PERSON_RIGHT_HAND, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)) {
                     var state = new ItemStackRenderState();
                     client.getItemModelResolver().updateForLiving(state, new ItemStack(entry.get()), context, client.player);
@@ -338,6 +344,18 @@ public final class OlympusClientTests {
                 var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
                 player.getInventory().clearContent();
                 player.getInventory().setSelectedSlot(0);
+                dev.xylonity.olympus.common.ascent.Relics.issue(player, God.ZEUS, 1);
+                dev.xylonity.olympus.common.ascent.Powers.relic(
+                        new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem(player, net.minecraft.world.InteractionHand.MAIN_HAND));
+            });
+        }
+        if (worldTicks == 720) {
+            var marked = client.level.getEntity(farStormTarget);
+            check(marked != null && marked.isCurrentlyGlowing() && marked.shouldRenderAtSqrDistance(100 * 100),
+                    "Eagle Eye keeps marked enemies visible at 100 blocks");
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                player.getInventory().clearContent();
                 dev.xylonity.olympus.common.ascent.Relics.issue(player, God.ZEUS, 2);
             });
         }

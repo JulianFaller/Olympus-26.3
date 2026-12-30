@@ -4,7 +4,7 @@ Olympus von Xylonity und mongoose_artist. Ziel sind vier unabhängige Wege mit e
 
 ## Abgleich vor der Umsetzung
 
-- Zeus hat bereits Kettenblitz und Betäubung. Die Krone soll Ziele aufdecken, der Donnerkeil einen einzelnen Gegner aus der Distanz treffen. Der Sturm trifft eine Fläche.
+- Zeus hat bereits Kettenblitz und Betäubung. Das Adlerauge soll Ziele aufdecken, der Donnerkeil einen einzelnen Gegner aus der Distanz treffen. Der Sturm trifft eine Fläche.
 - Poseidon hat Wasseratmung, Unterwasserabbau, Schwimmtempo, Meeresboni, Rettung beim Sturz, Auftrieb und Wurfschaden. Der Tsunami läuft in Blickrichtung und stößt Gegner beim Auftreffen nach vorne.
 - Hades hat Netherreise, Todesschutz, Unsichtbarkeit, Netherboni, Kerberos und bis zu drei gebundene Kreaturen. Das Finale ruft 20 zeitlich begrenzte Baby-Zombies für 20 Sekunden ohne gespeicherte Seelen.
 - Ares hat Ansturm, passive Boni, Schildkonter, Todesschutz, Festnageln, Bodenspeere und Heilung bei Kills. Die aktive Fähigkeit belohnt Treffer und verlängert sich bei Kills.
@@ -31,12 +31,12 @@ Unter **Optionen → Steuerung → Tastenbelegung → Olympus** kannst du alle d
 
 | Gottheit | I · Segen mit G | II | III | IV | V · Macht mit V |
 | --- | --- | --- | --- | --- | --- |
-| Zeus | Sanfter Fall (12 s) | Armbänder | Krone | Donnerkeil | Blitzsturm (10 Blöcke, 5 s) |
+| Zeus | Sanfter Fall (12 s) | Armbänder | Adlerauge | Donnerkeil | Blitzsturm (10 Blöcke, 5 s) |
 | Poseidon | Nachtsicht | Krone | Dreizack | Herz des Meeres | Tsunami mit Rückstoß |
 | Hades | Absorption | Amulett | Helm | Bident | 20 Baby-Zombies (20 s) |
 | Ares | Resistenz | Speer | Schild | Helm | Schnelle Treffer, mehr Schaden und Lebensraub |
 
-Zeus’ Krone markiert per Rechtsklick sichtbare Feinde. Der Donnerkeil hat die Nahkampfwerte eines Dreizacks. Halte die Benutzen-Taste mindestens eine halbe Sekunde und lass los. Am Einschlagort schlägt ein Blitz ein. Der erste getroffene Mob nimmt Blitzschaden, auch wenn es ein Tier ist. Verbündete und gebundene Begleiter bleiben geschützt. Die Waffe bleibt in der Hand. Die Armbänder und die bisherigen Kopfreliquien bleiben Curios. Hades’ 20 Baby-Zombies folgen seinem Angriffsziel und despawnen nach 20 Sekunden. Bei Ares verlängern Kills den Rausch höchstens auf die doppelte Dauer. Die Abklingzeiten betragen standardmäßig 60 Sekunden für den Segen, 3 für den Donnerkeil, 25 für die Krone und 180 für die ultimative Fähigkeit. Die Werte stehen unter `[ascent]` in der synchronisierten Serverkonfiguration.
+Das Adlerauge des Zeus markiert per Rechtsklick für 10 Sekunden alle Feinde im Umkreis von 100 Blöcken, auch hinter Wänden. Der Donnerkeil hat die Nahkampfwerte eines Dreizacks. Halte die Benutzen-Taste mindestens eine halbe Sekunde und lass los. Am Einschlagort schlägt ein Blitz ein. Der erste getroffene Mob nimmt Blitzschaden, auch wenn es ein Tier ist. Verbündete und gebundene Begleiter bleiben geschützt. Die Waffe bleibt in der Hand. Die Armbänder und die bisherigen Kopfreliquien bleiben Curios. Hades’ 20 Baby-Zombies folgen seinem Angriffsziel und despawnen nach 20 Sekunden. Bei Ares verlängern Kills den Rausch höchstens auf die doppelte Dauer. Die Abklingzeiten betragen standardmäßig 60 Sekunden für den Segen, 3 für den Donnerkeil, 25 für das Adlerauge und 180 für die ultimative Fähigkeit. Die Werte stehen unter `[ascent]` in der synchronisierten Serverkonfiguration.
 
 Alle elf exklusiven Relikte stehen im Todesschutz. Ungesiegelte Altstücke und fremde Kopien bleiben ohne göttliche Funktion. Ist das Inventar bei der Vergabe voll oder ging ein Stück verloren, einen Leitstein in die Haupthand nehmen und `/olympus recall 1`, `/olympus recall 2` oder `/olympus recall 3` eingeben. Die Nummer entspricht der Reihenfolge von Kapitel II bis IV. Poseidon kann nur Krone (1) und Dreizack (2) zurückrufen. Das Herz des Meeres ist eine normale Opfergabe. Ein Ersatz ist ein neues Exemplar ohne alte Verzauberungen. Das vorherige Siegel verfällt.
 

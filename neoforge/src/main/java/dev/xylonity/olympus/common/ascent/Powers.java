@@ -4,6 +4,7 @@ import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.network.payload.LightningBoltPayload;
+import dev.xylonity.olympus.registry.OlympusAttachments;
 import dev.xylonity.olympus.registry.OlympusItems;
 import dev.xylonity.olympus.registry.OlympusDamageTypes;
 import dev.xylonity.olympus.registry.OlympusSounds;
@@ -36,13 +37,14 @@ import java.util.List;
 
 @EventBusSubscriber(modid = Olympus.MOD_ID)
 public final class Powers {
+    private static final int EAGLE_EYE_TICKS = 200;
     private static final OlympusConfig CONFIG = OlympusConfig.INSTANCE;
     private static final AttributeModifier RAGE = new AttributeModifier(Olympus.of("rage"), 0.6, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
     private static List<Mob> enemies(ServerPlayer player, int radius) {
         return player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(radius),
                 mob -> mob instanceof Enemy && mob.isAlive() && !mob.isAlliedTo(player) && !BidentMinionAbility.isMinion(mob)
-                        && mob.distanceToSqr(player) <= radius * radius && player.hasLineOfSight(mob));
+                        && mob.distanceToSqr(player) <= radius * radius);
     }
 
     public static void bolt(ServerPlayer player, Vec3 end) {
@@ -77,6 +79,7 @@ public final class Powers {
         if (elapsed % 20 != 0) return;
         var lightning = level.damageSources().source(OlympusDamageTypes.LIGHTNING, player);
         for (var mob : enemies(player, radius)) {
+            if (!player.hasLineOfSight(mob)) continue;
             bolt(player, mob.getEyePosition());
             mob.hurtServer(level, lightning, CONFIG.ultimateDamage.get());
         }
@@ -86,10 +89,11 @@ public final class Powers {
     public static void relic(PlayerInteractEvent.RightClickItem event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
         var stack = event.getItemStack();
-        if (!stack.is(OlympusItems.ZEUS_CROWN.get())) return;
+        if (!stack.is(OlympusItems.EAGLE_EYE_OF_ZEUS.get())) return;
         if (!Relics.allowed(player, stack) || player.getCooldowns().isOnCooldown(stack)) return;
-        for (var mob : enemies(player, CONFIG.relicRange.get())) {
-            mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 200));
+        for (var mob : enemies(player, CONFIG.eagleEyeRadius.get())) {
+            mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, EAGLE_EYE_TICKS));
+            mob.setData(OlympusAttachments.EAGLE_EYE_UNTIL, player.level().getGameTime() + EAGLE_EYE_TICKS);
         }
         player.getCooldowns().addCooldown(stack, CONFIG.relicCooldown.get() * 20);
     }

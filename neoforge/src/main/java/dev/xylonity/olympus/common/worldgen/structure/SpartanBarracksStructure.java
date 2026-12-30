@@ -3,7 +3,6 @@ package dev.xylonity.olympus.common.worldgen.structure;
 import com.mojang.serialization.MapCodec;
 import dev.xylonity.olympus.registry.OlympusStructureTypes;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
@@ -28,20 +27,20 @@ public final class SpartanBarracksStructure extends Structure {
 
     @Override
     protected @NonNull Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
-        return layout.findGenerationPoint(context).filter(stub -> suitableTerrain(context, stub.position()));
+        return layout.findValidGenerationPoint(context).filter(stub -> suitableTerrain(context, stub.position()));
     }
 
     private static boolean suitableTerrain(GenerationContext context, BlockPos center) {
         // The pool projects its center one block below the first free surface block.
         // Query unmodified terrain, before the foundation and courtyard air replace it.
-        var generator = context.chunkGenerator();
-        if (center.getY() < generator.getSeaLevel()) return false;
+        if (!DryLandStructure.isDry(context, center.getX(), center.getZ(), center.getY())) return false;
         for (int dx = -RADIUS; dx <= RADIUS; dx += SAMPLE_STEP) {
             for (int dz = -RADIUS; dz <= RADIUS; dz += SAMPLE_STEP) {
                 if (dx == 0 && dz == 0) continue;
-                int surface = generator.getFirstOccupiedHeight(center.getX() + dx, center.getZ() + dz,
-                        Heightmap.Types.WORLD_SURFACE_WG, context.heightAccessor(), context.randomState());
-                if (surface < generator.getSeaLevel() || Math.abs(surface - center.getY()) > MAX_HEIGHT_DELTA) {
+                int x = center.getX() + dx;
+                int z = center.getZ() + dz;
+                int surface = DryLandStructure.surface(context, x, z);
+                if (Math.abs(surface - center.getY()) > MAX_HEIGHT_DELTA || !DryLandStructure.isDry(context, x, z, surface)) {
                     return false;
                 }
             }

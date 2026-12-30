@@ -123,9 +123,9 @@ public final class OlympusClientEvents {
         if (event.getEntity() == null) return;
         var stack = event.getItemStack();
         var tips = event.getToolTip();
-        if (stack.is(OlympusItems.ZEUS_CROWN.get())) {
+        if (stack.is(OlympusItems.EAGLE_EYE_OF_ZEUS.get())) {
             var config = OlympusConfig.INSTANCE;
-            tips.add(Component.translatable("ascent.zeus_crown.tip", config.relicRange.get()));
+            tips.add(Component.translatable("ascent.eagle_eye_of_zeus.tip", config.eagleEyeRadius.get()));
             tips.add(Component.translatable("ascent.relic.tip", config.relicCooldown.get()));
         }
         if (stack.is(OlympusItems.AEGIS_SHIELD.get())) {

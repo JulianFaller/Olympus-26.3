@@ -183,7 +183,7 @@ public final class AscentScreen extends Screen {
                 case ARES -> Component.translatable(key, config.ultimateDuration.get(), config.ultimateDuration.get() * 2);
             };
         }
-        if (god == God.ZEUS && chapter == 2) return Component.translatable(key, config.relicRange.get(), config.relicCooldown.get());
+        if (god == God.ZEUS && chapter == 2) return Component.translatable(key, config.eagleEyeRadius.get(), config.relicCooldown.get());
         if (god == God.ZEUS && chapter == 3) return Component.translatable(key, config.thunderboltDamage.get(), config.relicRange.get(), config.thunderboltCooldown.get());
         if (god == God.ARES && chapter == 1) return Component.translatable(key, config.aresSpearAbilityMinimumFallDistance.get());
         return Component.translatable(key);

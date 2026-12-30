@@ -262,6 +262,15 @@ public final class OlympusGameTests {
         var set = access.lookupOrThrow(Registries.STRUCTURE_SET).getValue(Olympus.of(name));
         var spread = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) set.placement();
         var holder = set.structures().getFirst().structure();
+        if (name.equals("gorgon_temple")) {
+            // Seed 2026: one and two blocks of water at the center, then a dry center beside water.
+            for (int x : new int[]{25, 40, 8}) {
+                var chunk = new net.minecraft.world.level.ChunkPos(x, 0);
+                var rejected = holder.value().generate(holder, level.dimension(), access, generator, generator.getBiomeSource(),
+                        sampler, random, level.getStructureTemplateManager(), seed, chunk, 0, level, biome -> true);
+                check(h, !rejected.isValid(), "Gorgon temple must reject water at " + chunk);
+            }
+        }
         if (name.equals("spartan_barracks")) {
             // Windswept cliff on seed 2026. Bypass biome filtering to exercise the slope check itself.
             var cliff = new net.minecraft.world.level.ChunkPos(-228, 467);
@@ -1709,6 +1718,30 @@ public final class OlympusGameTests {
             var replacement = owner.getInventory().getNonEquipmentItems().stream()
                     .filter(s -> s.is(OlympusItems.BRACERS_OF_ZEUS.get())).findFirst().orElseThrow();
             check(h, Relics.allowed(owner, replacement), "Replacement missing");
+            for (int i = 6; i < 9; i++) Trials.advance(owner, true);
+            var eye = owner.getInventory().getNonEquipmentItems().stream()
+                    .filter(s -> s.is(OlympusItems.EAGLE_EYE_OF_ZEUS.get())).findFirst().orElseThrow();
+            check(h, Relics.allowed(owner, eye) && !Relics.allowed(other, eye), "Eagle Eye must be bound to Zeus");
+            owner.setItemInHand(InteractionHand.OFF_HAND, eye.copy());
+            var target = h.spawn(EntityTypes.HUSK, new BlockPos(8, 3, 8));
+            var outside = h.spawn(EntityTypes.HUSK, new BlockPos(8, 4, 8));
+            target.setPos(owner.position().add(0, 100, 0));
+            outside.setPos(owner.position().add(0, 101, 0));
+            var ceiling = owner.blockPosition().above(3);
+            var original = h.getLevel().getBlockState(ceiling);
+            try {
+                h.getLevel().setBlockAndUpdate(ceiling, Blocks.STONE.defaultBlockState());
+                check(h, !owner.hasLineOfSight(target), "Eagle Eye target must be hidden");
+                dev.xylonity.olympus.common.ascent.Powers.relic(
+                        new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem(owner, InteractionHand.OFF_HAND));
+                check(h, target.hasEffect(MobEffects.GLOWING), "Eagle Eye reveals hidden enemies at 100 blocks");
+                check(h, !outside.hasEffect(MobEffects.GLOWING), "Eagle Eye stops at 100 blocks");
+            } finally {
+                h.getLevel().setBlockAndUpdate(ceiling, original);
+                target.discard();
+                outside.discard();
+                owner.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            }
             data.reset(God.ZEUS);
             check(h, !Relics.allowed(owner, replacement), "Reset left old seal active");
             for (int i = 0; i < 15; i++) Trials.advance(other, true);

@@ -50,7 +50,8 @@ public class OlympusItems {
             properties -> properties.spawnEgg(OlympusEntities.HYDRA.get()));
     public static final DeferredItem<SpawnEggItem> SIREN_SPAWN_EGG = ITEMS.registerItem("siren_spawn_egg", SpawnEggItem::new,
             properties -> properties.spawnEgg(OlympusEntities.SIREN.get()));
-    public static final DeferredItem<Item> ZEUS_CROWN = ITEMS.registerSimpleItem("zeus_crown", p -> p.stacksTo(1).rarity(Rarity.EPIC));
+    // Keep the original registry ID for sealed relics in existing worlds.
+    public static final DeferredItem<Item> EAGLE_EYE_OF_ZEUS = ITEMS.registerSimpleItem("zeus_crown", p -> p.stacksTo(1).rarity(Rarity.EPIC));
     public static final DeferredItem<ThunderboltItem> THUNDERBOLT = ITEMS.registerItem("thunderbolt", ThunderboltItem::new, p -> p
             .rarity(Rarity.EPIC).durability(2000).component(DataComponents.UNBREAKABLE, Unit.INSTANCE)
             .attributes(TridentItem.createAttributes()).component(DataComponents.TOOL, TridentItem.createToolProperties())

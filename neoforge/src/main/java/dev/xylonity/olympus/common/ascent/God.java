@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 import static dev.xylonity.olympus.registry.OlympusItems.*;
 
 public enum God {
-    ZEUS(List.of(BRACERS_OF_ZEUS, ZEUS_CROWN, THUNDERBOLT), List.of(
+    ZEUS(List.of(BRACERS_OF_ZEUS, EAGLE_EYE_OF_ZEUS, THUNDERBOLT), List.of(
             new Trial("craft", "bow", 1),
             new Trial("offer", "feather", 8),
             new Trial("height", "120", 1),

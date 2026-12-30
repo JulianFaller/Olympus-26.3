@@ -178,6 +178,7 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue relicCooldown;
     public final ModConfigSpec.IntValue thunderboltCooldown;
     public final ModConfigSpec.IntValue thunderboltDamage;
+    public final ModConfigSpec.IntValue eagleEyeRadius;
     public final ModConfigSpec.IntValue relicRange;
     public final ModConfigSpec.IntValue blessingCooldown;
     public final ModConfigSpec.IntValue kronosHealth;
@@ -207,6 +208,7 @@ public final class OlympusConfig {
         relicCooldown = builder.defineInRange("relicCooldown", 25, 1, 3600);
         thunderboltCooldown = builder.defineInRange("thunderboltCooldown", 3, 1, 3600);
         thunderboltDamage = builder.defineInRange("thunderboltDamage", 16, 1, 64);
+        eagleEyeRadius = builder.defineInRange("eagleEyeRadius", 100, 1, 128);
         relicRange = builder.defineInRange("relicRange", 32, 1, 64);
         blessingCooldown = builder.defineInRange("blessingCooldown", 60, 1, 3600);
         kronosHealth = builder.defineInRange("kronosHealth", 600, 1, 1024);

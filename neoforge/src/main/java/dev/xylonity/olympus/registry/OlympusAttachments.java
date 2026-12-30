@@ -12,6 +12,10 @@ public final class OlympusAttachments {
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Olympus.MOD_ID);
 
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> EAGLE_EYE_UNTIL =
+            ATTACHMENTS.register("eagle_eye_until", () -> AttachmentType.builder(() -> 0L)
+                    .sync(ByteBufCodecs.VAR_LONG).build());
+
     // The passive ability recharges per player without preventing normal shield use.
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> AEGIS_READY_AT =
             ATTACHMENTS.register("aegis_ready_at", () -> AttachmentType.builder(() -> 0L).build());

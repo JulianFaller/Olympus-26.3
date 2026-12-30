@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.ascent.God;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -17,6 +18,11 @@ public final class OlympusCreativeModeTabs {
                     .title(Component.translatable("creativetab.olympus.title"))
                     .icon(() -> new ItemStack(OlympusItems.HELMET_OF_HADES.get()))
                     .displayItems((_, output) -> {
+                        for (var god : God.values()) {
+                            for (var relic : god.relics) {
+                                output.accept(relic.get());
+                            }
+                        }
                         output.accept(OlympusItems.APHRODITE_LYRE.get());
                         output.accept(OlympusItems.ICARUS_WINGS.get());
                         output.accept(OlympusItems.MINOTAUR_HORN.get());
