@@ -1048,6 +1048,9 @@ public final class OlympusClientTests {
             journal.mouseReleased(bottom);
             journal.mouseScrolled(x, y, 0, 100);
             check(list.scrollAmount() == 0, "Locations clamp at the top");
+            int beforeForget = list.maxScrollAmount();
+            check(journal.mouseClicked(new MouseButtonEvent(list.getRight() - 19, list.getY() + 37, left), false)
+                    && list.maxScrollAmount() < beforeForget, "Clicking remove hides a location from the list");
         }
         if (worldTicks == 1350) {
             net.minecraft.client.Screenshot.grab(client.gameDirectory, "boss-returns.png",

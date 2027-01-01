@@ -1,6 +1,8 @@
 package dev.xylonity.olympus.common.ascent;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import dev.xylonity.olympus.registry.OlympusAttachments;
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.event.DungeonReset;
 import net.minecraft.commands.Commands;
@@ -137,6 +139,14 @@ public final class AscentCommands {
             var player = c.getSource().getPlayerOrException();
             Trials.offer(player, IntegerArgumentType.getInteger(c, "step"));
             return open(player);
+        })));
+        root.then(literal("forget").then(argument("site", StringArgumentType.greedyString()).executes(c -> {
+            var player = c.getSource().getPlayerOrException();
+            String site = StringArgumentType.getString(c, "site");
+            var seen = player.getData(OlympusAttachments.DISCOVERIES);
+            if (!seen.contains(site)) return 0;
+            seen.remove(site);
+            return 1;
         })));
         root.then(literal("recall").then(argument("slot", IntegerArgumentType.integer(1, 3)).executes(c -> {
             var player = c.getSource().getPlayerOrException();

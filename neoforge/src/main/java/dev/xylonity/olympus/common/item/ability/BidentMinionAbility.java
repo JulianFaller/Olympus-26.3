@@ -144,16 +144,22 @@ public final class BidentMinionAbility {
         mob.setPersistenceRequired();
     }
 
-    public static void onMinionJoinLevel(Entity entity) {
-        if (!(entity.level() instanceof ServerLevel level)) return;
-        if (!isCountedMinion(entity)) return;
-        String owner = entity.getPersistentData().getString(OWNER_TAG).orElse("");
-        if (owner.isEmpty()) return;
+    public static boolean shouldRejectOnJoin(Entity entity) {
+        if (!(entity.level() instanceof ServerLevel level)) return false;
+        var data = entity.getPersistentData();
+        String owner = data.getString(OWNER_TAG).orElse("");
+        if (owner.isEmpty()) return false;
+        if (!isCountedMinion(entity)) {
+            // Previously corrupted stale minions had COUNTED_TAG cleared during EntityJoinLevelEvent
+            // without canceling the event. Temporary minions always carry "olympus:expires".
+            return !data.contains("olympus:expires");
+        }
         History history = get(level.getServer());
         if (isStaleCountedMinion(history, owner, entity.getStringUUID())) {
-            entity.getPersistentData().putBoolean(COUNTED_TAG, false);
-            entity.discard();
+            data.putBoolean(COUNTED_TAG, false);
+            return true;
         }
+        return false;
     }
 
     public static void syncTarget(Mob mob) {

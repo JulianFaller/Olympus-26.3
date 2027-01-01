@@ -16,6 +16,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -147,11 +149,7 @@ public final class AscentScreen extends Screen {
             if (!bosses) {
                 button(18, 67, 96, Component.translatable("olympus.arena.title"), () -> {
                     bosses = true;
-                    var entries = state.getCompoundOrEmpty("returns");
-                    places = entries.keySet().stream().map(entries::getCompoundOrEmpty).map(Place::from)
-                            .sorted(Comparator.comparing(Place::unknown).thenComparing(p -> p.name().getString())
-                                    .thenComparing(p -> p.location().getString()).thenComparingLong(Place::ready))
-                            .toList();
+                    refreshPlaces();
                     rebuildWidgets();
                 });
             } else {
@@ -260,8 +258,16 @@ public final class AscentScreen extends Screen {
                 trial.total(), item.getDefaultInstance().getHoverName())));
     }
 
-    private record Place(Component name, Component location, ItemStack icon, long ready, boolean unknown, boolean blessed) {
-        static Place from(CompoundTag entry) {
+    private void refreshPlaces() {
+        var entries = state.getCompoundOrEmpty("returns");
+        places = entries.keySet().stream().map(key -> Place.from(key, entries.getCompoundOrEmpty(key)))
+                .sorted(Comparator.comparing(Place::unknown).thenComparing(p -> p.name().getString())
+                        .thenComparing(p -> p.location().getString()).thenComparingLong(Place::ready))
+                .toList();
+    }
+
+    private record Place(String key, Component name, Component location, ItemStack icon, long ready, boolean unknown, boolean blessed) {
+        static Place from(String key, CompoundTag entry) {
             String id = entry.getStringOr("dungeon", "");
             var icon = switch (id) {
                 case "celestial_parthenon" -> OlympusItems.PARTHENON_KEY;
@@ -280,7 +286,7 @@ public final class AscentScreen extends Screen {
             String prefix = entry.getBooleanOr("approximate", false) ? "≈ " : "";
             var location = unknown ? Component.translatable("olympus.arena.unknown")
                     : Component.literal(prefix + "X " + pos.getX() + "   Z " + pos.getZ());
-            return new Place(Component.translatable("structure.olympus." + id), location,
+            return new Place(key, Component.translatable("structure.olympus." + id), location,
                     icon.get().getDefaultInstance(), entry.getLongOr("ready", -1), unknown, entry.getBooleanOr("blessed", false));
         }
 
@@ -317,7 +323,29 @@ public final class AscentScreen extends Screen {
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            return updateScrolling(event);
+            if (updateScrolling(event)) return true;
+            if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || places.isEmpty()) return false;
+            int right = rowRight();
+            if (event.x() < getX() || event.x() >= right || event.y() < getY() || event.y() >= getBottom()) return false;
+            int offset = (int) scrollAmount();
+            int index = ((int) event.y() - getY() + offset) / ROW_HEIGHT;
+            if (index < 0 || index >= places.size()) return false;
+            int row = getY() + index * ROW_HEIGHT - offset;
+            Place place = places.get(index);
+            if (!place.unknown() && event.x() >= right - 16 && event.x() < right - 4
+                    && event.y() >= row + 5 && event.y() < row + 20) {
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                state.getCompoundOrEmpty("returns").remove(place.key());
+                refreshPlaces();
+                setScrollAmount(scrollAmount());
+                command(" forget " + place.key());
+                return true;
+            }
+            return false;
+        }
+
+        private int rowRight() {
+            return scrollable() ? scrollBarX() - 3 : getRight() - 3;
         }
 
         @Override
@@ -329,19 +357,19 @@ public final class AscentScreen extends Screen {
         protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
             if (places.isEmpty()) return;
             int offset = (int) scrollAmount();
-            int right = scrollable() ? scrollBarX() - 3 : getRight() - 3;
+            int right = rowRight();
             long now = minecraft.level.getOverworldClockTime();
             g.enableScissor(getX(), getY(), right, getBottom());
             for (int i = offset / ROW_HEIGHT; i < places.size(); i++) {
                 int row = getY() + i * ROW_HEIGHT - offset;
                 if (row >= getBottom()) break;
-                drawPlace(g, places.get(i), getX() + 136, right, row, now);
+                drawPlace(g, places.get(i), getX() + 136, right, row, now, mouseX, mouseY);
             }
             g.disableScissor();
             if (scrollable()) extractScrollbar(g, mouseX, mouseY);
         }
 
-        private void drawPlace(GuiGraphicsExtractor g, Place place, int x, int right, int row, long now) {
+        private void drawPlace(GuiGraphicsExtractor g, Place place, int x, int right, int row, long now, int mouseX, int mouseY) {
             int color = place.ready() < 0 ? 0xff94c9ff : place.ready() > now ? GOLD : 0xff8adbaa;
             g.fill(x - 136, row, right, row + 25, 0xff111929);
             g.fill(x - 136, row, x - 134, row + 25, color);
@@ -350,8 +378,16 @@ public final class AscentScreen extends Screen {
             g.text(font, place.location(), x - 106, row + 14, 0xff9caec8);
             var status = place.status(now);
             int width = font.width(status);
-            g.fill(right - 16 - width, row + 5, right - 6, row + 20, 0x24000000 | (color & 0xffffff));
-            g.text(font, status, right - 11 - width, row + 9, color);
+            int pillRight = place.unknown() ? right - 6 : right - 20;
+            g.fill(pillRight - 10 - width, row + 5, pillRight, row + 20, 0x24000000 | (color & 0xffffff));
+            g.text(font, status, pillRight - 5 - width, row + 9, color);
+            if (!place.unknown()) {
+                int bx = right - 16, by = row + 5;
+                boolean hovered = mouseX >= bx && mouseX < bx + 12 && mouseY >= by && mouseY < by + 15
+                        && mouseY >= getY() && mouseY < getBottom();
+                if (hovered) g.fill(bx, by, bx + 12, by + 15, 0x44e05a5a);
+                g.centeredText(font, Component.literal("×"), bx + 6, row + 9, hovered ? 0xffff6b6b : 0xffb86b6b);
+            }
         }
     }
 

@@ -32,8 +32,9 @@ public final class BidentMinionEvents {
 
     @SubscribeEvent
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
-        if (!event.getLevel().isClientSide() && BidentMinionAbility.isMinion(event.getEntity())) {
-            BidentMinionAbility.onMinionJoinLevel(event.getEntity());
+        if (!event.getLevel().isClientSide() && BidentMinionAbility.isMinion(event.getEntity())
+                && BidentMinionAbility.shouldRejectOnJoin(event.getEntity())) {
+            event.setCanceled(true);
         }
     }
 

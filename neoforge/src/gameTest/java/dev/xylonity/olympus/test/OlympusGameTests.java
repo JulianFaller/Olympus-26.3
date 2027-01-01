@@ -1629,6 +1629,24 @@ public final class OlympusGameTests {
         var landmark = BossReturns.journal(visitor).getCompoundOrEmpty(legacy);
         check(h, landmark.getBooleanOr("approximate", false) && !landmark.contains("ready"),
                 "Legacy landmarks use origin chunk coordinates without a boss timer");
+        level.getServer().getCommands().performPrefixedCommand(visitor.createCommandSourceStack(), "olympus forget " + legacy);
+        check(h, !seen.contains(legacy) && !BossReturns.journal(visitor).contains(legacy),
+                "Forgetting a location removes it from the player's journal");
+        var staleMinion = OlympusEntities.ELITE_HARPY.get().create(level, EntitySpawnReason.MOB_SUMMONED);
+        staleMinion.setPos(Vec3.atCenterOf(home));
+        staleMinion.getPersistentData().putString("olympus:bident_owner", visitor.getStringUUID());
+        staleMinion.getPersistentData().putBoolean("olympus:bident_slot_counted", true);
+        check(h, !level.addFreshEntity(staleMinion), "Stale counted Bident minion is rejected before entering level");
+        var corruptedMinion = OlympusEntities.HARPY.get().create(level, EntitySpawnReason.MOB_SUMMONED);
+        corruptedMinion.setPos(Vec3.atCenterOf(home));
+        corruptedMinion.getPersistentData().putString("olympus:bident_owner", visitor.getStringUUID());
+        corruptedMinion.getPersistentData().putBoolean("olympus:bident_slot_counted", false);
+        check(h, !level.addFreshEntity(corruptedMinion), "Previously corrupted uncounted Bident minion is rejected on load");
+        var tempMinion = OlympusEntities.HARPY.get().create(level, EntitySpawnReason.MOB_SUMMONED);
+        tempMinion.setPos(Vec3.atCenterOf(home));
+        dev.xylonity.olympus.common.item.ability.BidentMinionAbility.bindTemporary(tempMinion, visitor, level.getGameTime() + 100);
+        check(h, level.addFreshEntity(tempMinion), "Temporary Bident minion with expiry is allowed");
+        tempMinion.discard();
         var boss = OlympusEntities.MEDUSA.get().create(level, null, home, EntitySpawnReason.STRUCTURE, false, false);
         check(h, level.addFreshEntity(boss), "Spawn arena boss");
         visitor.setPos(Vec3.atCenterOf(home.east(40)));
