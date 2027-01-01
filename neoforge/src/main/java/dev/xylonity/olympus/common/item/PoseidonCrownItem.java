@@ -14,7 +14,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.particles.GeyserParticleOptions;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -138,7 +138,7 @@ public final class PoseidonCrownItem extends Item implements ICurioItem {
         final double z = player.getZ();
         final int waterBlocks = chargeProgress < 0.5D ? 1 : 2;
         level.sendParticles(new GeyserParticleOptions(OlympusParticles.POSEIDON_GEYSER.get(), waterBlocks), x, y, z, 1, 0, 0, 0, 0);
-        level.playSound(null, x, y, z, SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 1.0F, 0.75F);
+        level.playSound(null, x, y, z, OlympusSounds.SPLASH.get(), SoundSource.PLAYERS, 1.0F, 0.75F);
     }
 
     public static void clearWaterBoost(final ServerPlayer player) {

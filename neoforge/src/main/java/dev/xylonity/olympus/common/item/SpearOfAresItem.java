@@ -25,7 +25,6 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.util.RandomSource;
@@ -74,7 +73,7 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
             if (charged) {
                 if (!isSpecialAbilityCharged(stack)) {
-                    player.level().playSound(null, player.blockPosition(), SoundEvents.EVOKER_CAST_SPELL, SoundSource.PLAYERS, 1.4f, 1f);
+                    player.level().playSound(null, player.blockPosition(), OlympusSounds.CHARGE.get(), SoundSource.PLAYERS, 1.4f, 1f);
                 }
 
                 tag.putBoolean(TAG_SPECIAL_ABILITY_CHARGED, true);
@@ -94,9 +93,12 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
 
     }
 
+    public static long specialCooldownEnd(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getLongOr(TAG_SPECIAL_ABILITY_COOLDOWN_END, 0L);
+    }
+
     public static boolean isSpecialAbilityReady(final ItemStack stack, final Level level) {
-        final long cooldownEnd = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getLongOr(TAG_SPECIAL_ABILITY_COOLDOWN_END, 0L);
-        return level.getGameTime() >= cooldownEnd;
+        return level.getGameTime() >= specialCooldownEnd(stack);
     }
 
     public static void startSpecialAbilityCooldown(final ItemStack stack, final Level level) {
@@ -362,7 +364,7 @@ public final class SpearOfAresItem extends TridentItem implements GeoItem {
             player.getCooldowns().addCooldown(stack, cooldownTicks);
         }
 
-        level.playSound(null, spear, SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 1.0F, 1.0F);
+        level.playSound(null, spear, OlympusSounds.THROW.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
 
         return true;
     }

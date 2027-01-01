@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.entity.projectile;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusEntities;
 import dev.xylonity.olympus.registry.OlympusItems;
@@ -14,7 +16,6 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -122,7 +123,7 @@ public final class PoseidonTridentEntity extends ThrownTrident {
         setPosRaw(getX(), getY() + direction.y * 0.015, getZ());
         setDeltaMovement(getDeltaMovement().scale(0.95).add(direction.normalize().scale(0.075)));
         if (clientSideReturnTridentTickCount == 0) {
-            playSound(SoundEvents.TRIDENT_RETURN, 10.0F, 1.0F);
+            playSound(OlympusSounds.RETURN.get(), 10.0F, 1.0F);
         }
 
         clientSideReturnTridentTickCount++;
@@ -134,7 +135,9 @@ public final class PoseidonTridentEntity extends ThrownTrident {
 
     @Override
     protected void onHitEntity(final EntityHitResult hitResult) {
+        if (level().isClientSide()) return;
         final Entity target = hitResult.getEntity();
+        if (!AbilityTargets.allowed(getOwner(), target, OlympusConfig.INSTANCE.tridentFriendlyFire)) return;
         final boolean firstImpact = !hasSplashed;
         hasSplashed = true;
         if (!level().isClientSide()) {
@@ -183,7 +186,13 @@ public final class PoseidonTridentEntity extends ThrownTrident {
         deflect(ProjectileDeflection.REVERSE, target, owner, false, 1.0D);
         setDeltaMovement(getDeltaMovement().multiply(0.02D, 0.2D, 0.02D));
 
-        playSound(SoundEvents.TRIDENT_HIT, 1.0F, 1.0F);
+        playSound(OlympusSounds.IMPACT.get(), 1.0F, 1.0F);
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity target) {
+        return !level().isClientSide() && super.canHitEntity(target)
+                && AbilityTargets.allowed(getOwner(), target, OlympusConfig.INSTANCE.tridentFriendlyFire);
     }
 
     @Override
@@ -251,7 +260,7 @@ public final class PoseidonTridentEntity extends ThrownTrident {
         if (underwater) {
             level.sendParticles(OlympusParticles.TRIDENT_UNDERWATER_SPLASH.get(), center.x, center.y, center.z, 0, splashRadius, 0, 0, 1);
             level.sendParticles(ParticleTypes.BUBBLE, center.x, center.y, center.z, 72, 0.2, 0.2, 0.2, 0.18);
-            level.playSound(null, center.x, center.y, center.z, SoundEvents.ELDER_GUARDIAN_HURT, getSoundSource(), 1.4F, 1.0F);
+            level.playSound(null, center.x, center.y, center.z, OlympusSounds.GEYSER.get(), getSoundSource(), 1.4F, 1.0F);
             return;
         }
 
@@ -267,7 +276,7 @@ public final class PoseidonTridentEntity extends ThrownTrident {
             return false;
         }
 
-        return !(owner instanceof Player player) || !(target instanceof Player targett) || player.canHarmPlayer(targett);
+        return AbilityTargets.allowed(owner, target, OlympusConfig.INSTANCE.splashFriendlyFire);
     }
 
     private void applyKnockback(final ServerLevel level, final LivingEntity target, final DamageSource damageSource) {
@@ -318,6 +327,7 @@ public final class PoseidonTridentEntity extends ThrownTrident {
         }
 
         final LightningBolt lightning = new LightningBolt(EntityTypes.LIGHTNING_BOLT, level);
+        lightning.getPersistentData().putBoolean("olympus:channeling", true);
         if (getOwner() instanceof ServerPlayer serverPlayer) {
             lightning.setCause(serverPlayer);
         }
@@ -325,7 +335,7 @@ public final class PoseidonTridentEntity extends ThrownTrident {
         lightning.snapTo(position.x, position.y, position.z, 0.0F, 0.0F);
         level.addFreshEntity(lightning);
         if (!soundSource.isSilent()) {
-            level.playSound(null, position.x, position.y, position.z, SoundEvents.TRIDENT_THUNDER, soundSource.getSoundSource(), 5.0F, 1.0F);
+            level.playSound(null, position.x, position.y, position.z, OlympusSounds.THUNDER.get(), soundSource.getSoundSource(), 5.0F, 1.0F);
         }
 
     }

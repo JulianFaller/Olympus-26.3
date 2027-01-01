@@ -150,6 +150,10 @@ public final class AmuletOfHadesItem extends Item {
         restoreCooldown(player, player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET), now, forceClientSync);
     }
 
+    public static long cooldownEnd(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getLongOr(TAG_COOLDOWN_END, 0L);
+    }
+
     private static void restoreCooldown(final ServerPlayer player, final ItemStack stack, final long now, final boolean forceClientSync) {
         if (!stack.is(dev.xylonity.olympus.registry.OlympusItems.AMULET_OF_HADES.get())) {
             return;

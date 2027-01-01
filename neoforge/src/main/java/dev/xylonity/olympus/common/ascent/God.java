@@ -3,6 +3,8 @@ package dev.xylonity.olympus.common.ascent;
 import dev.xylonity.olympus.config.OlympusConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -88,8 +90,23 @@ public enum God {
         return name().toLowerCase(Locale.ROOT);
     }
 
+    public int color() {
+        return switch (this) {
+            case ZEUS -> 0xF1CC7D;
+            case POSEIDON -> 0x5CE4DE;
+            case HADES -> 0xCC98FF;
+            case ARES -> 0xFF5858;
+        };
+    }
+
     public Component label() {
         return Component.translatable("ascent." + id());
+    }
+
+    public ItemStack rewardStack(int chapter) {
+        if (chapter == 0 || chapter == 4) return ItemStack.EMPTY;
+        if (this == POSEIDON && chapter == 3) return Items.TRIDENT.getDefaultInstance();
+        return relics.get(chapter - 1).get().getDefaultInstance();
     }
 
     public Component reward(int chapter) {
@@ -98,7 +115,6 @@ public enum God {
             return Component.translatable("ascent.zeus.ultimate", config.zeusStormRadius.get(), config.zeusStormSeconds.get());
         }
         if (chapter == 0 || chapter == 4) return Component.translatable("ascent." + id() + (chapter == 0 ? ".gift" : ".ultimate"));
-        if (this == POSEIDON && chapter == 3) return net.minecraft.world.item.Items.HEART_OF_THE_SEA.getDefaultInstance().getHoverName();
-        return relics.get(chapter - 1).get().getDefaultInstance().getHoverName();
+        return rewardStack(chapter).getHoverName();
     }
 }

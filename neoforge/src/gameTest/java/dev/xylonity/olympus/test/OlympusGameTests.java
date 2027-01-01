@@ -3,6 +3,11 @@ package dev.xylonity.olympus.test;
 import com.mojang.authlib.GameProfile;
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.ascent.AscentView;
+import dev.xylonity.olympus.common.event.BossReturns;
+import dev.xylonity.olympus.common.event.DungeonLoot;
+import dev.xylonity.olympus.common.event.OlympusServerEvents;
+import dev.xylonity.olympus.common.event.AbilityTargets;
+import dev.xylonity.olympus.network.payload.DamageNumberPayload;
 import dev.xylonity.olympus.common.ascent.Kronos;
 import dev.xylonity.olympus.common.ascent.God;
 import dev.xylonity.olympus.common.ascent.Pantheon;
@@ -52,6 +57,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -60,6 +68,14 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import dev.xylonity.olympus.common.event.PersonalChest;
+import dev.xylonity.olympus.common.event.StructureDiscoveries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.level.levelgen.structure.structures.DesertPyramidPiece;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -109,11 +125,14 @@ public final class OlympusGameTests {
         add("siren_song", OlympusGameTests::sirenSong);
         add("hydra_heads", OlympusGameTests::hydraHeads);
         add("hydra_lair", h -> guardedStructure(h, "hydra_lair", 41, 21, 41, new BlockPos(20, 4, 23), OlympusEntities.HYDRA.get()));
-        add("sunken_temple", h -> guardedStructure(h, "sunken_temple", 23, 14, 27, new BlockPos(7, 3, 11), OlympusEntities.SIREN.get()));
+        add("sunken_temple", h -> guardedStructure(h, "sunken_temple", 23, 14, 27, new BlockPos(11, 3, 13), OlympusEntities.SIREN.get()));
         add("barracks_columns", OlympusGameTests::barracksColumns);
-        add("spartan_barracks", h -> guardedStructure(h, "spartan_barracks", 27, 15, 29, new BlockPos(13, 3, 20), OlympusEntities.HOPLITE_CAPTAIN.get()));
+        add("spartan_barracks", h -> guardedStructure(h, "spartan_barracks", 27, 15, 29, new BlockPos(13, 3, 14), OlympusEntities.HOPLITE_CAPTAIN.get()));
         add("medusa_gaze", OlympusGameTests::gaze);
         add("gorgon_relics", OlympusGameTests::gorgonRelics);
+        add("thunderbolt_pvp", OlympusGameTests::thunderboltPvp);
+        add("eagle_eye_pvp", OlympusGameTests::eagleEyePvp);
+        add("zeus_pvp_lightning", OlympusGameTests::zeusPvpLightning);
         add("icarus", OlympusGameTests::icarus);
         add("bloodlust", OlympusGameTests::bloodlust);
         add("tsunami", OlympusGameTests::tsunami);
@@ -146,6 +165,12 @@ public final class OlympusGameTests {
         add("poppy_accelerates_crops", OlympusGameTests::poppyGrowth);
         add("climbing_rose_bonemeal", OlympusGameTests::roseGrowth);
         add("air_cloud_collision_and_fall", OlympusGameTests::cloudCollision);
+        add("structure_discoveries", OlympusGameTests::discoveries);
+        add("siren_pair_keys", OlympusGameTests::sirenPairKeys);
+        add("admin_dungeon_reset", OlympusGameTests::dungeonReset);
+        add("boss_returns", OlympusGameTests::bossReturns);
+        add("combat_options", OlympusGameTests::combatOptions);
+        add("personal_structure_loot", OlympusGameTests::personalStructureLoot);
         add("chest_requires_key_and_preserves_facing", OlympusGameTests::unlockChest);
         add("parthenon_two_waves_and_rewards", OlympusGameTests::spawnerWaves);
         add("artemis_arrow_attachment", OlympusGameTests::artemisAttachment);
@@ -194,7 +219,7 @@ public final class OlympusGameTests {
     private static void registerTests(RegisterGameTestsEvent event) {
         Holder<TestEnvironmentDefinition<?>> environment = event.registerEnvironment(id("normal"), new TestEnvironmentDefinition.SetDifficulty(Difficulty.NORMAL));
         TESTS.forEach((name, test) -> event.registerTest(id(name), new FunctionGameTestInstance(
-                ResourceKey.create(Registries.TEST_FUNCTION, id(name)), new TestData<>(environment, id("platform"), 400, 0, true))));
+                ResourceKey.create(Registries.TEST_FUNCTION, id(name)), new TestData<>(environment, id("platform"), name.equals("admin_dungeon_reset") ? 4000 : 400, 0, true))));
     }
 
     private static Identifier id(String name) {
@@ -311,8 +336,10 @@ public final class OlympusGameTests {
         template.placeInWorld(level, target.subtract(chest.pos()), target, settings, level.getRandom(), 2);
         var front = target.relative(chest.state().getValue(ChestBlock.FACING));
         check(h, level.isEmptyBlock(target.above()) && level.isEmptyBlock(front), name + " chest access");
-        check(h, level.getBlockEntity(target) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity container
-                && !container.isEmpty(), name + " chest must generate loot");
+        var viewer = player(h);
+        var menu = level.getBlockState(target).getMenuProvider(level, target).createMenu(1, viewer.getInventory(), viewer);
+        check(h, menu instanceof PersonalChest && !menu.getSlot(0).container.isEmpty(), name + " personal chest loot");
+        menu.removed(viewer);
         h.succeed();
     }
 
@@ -321,11 +348,7 @@ public final class OlympusGameTests {
         var level = h.getLevel();
         var template = level.getStructureTemplateManager().get(Olympus.of("gorgon_temple")).orElseThrow();
         var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
-        var chests = template.filterBlocks(BlockPos.ZERO, settings, Blocks.CHEST);
-        near(h, chests.size(), 2, "Side chamber chests");
-        for (var chest : chests) {
-            check(h, chest.nbt().getStringOr("LootTable", "").equals("olympus:chests/gorgon_temple"), "Temple chest loot");
-        }
+        near(h, template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.LOCKED_CHEST.get()).size(), 2, "Locked side chamber chests");
         check(h, template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.PENTELIC_MARBLE_COLUMN.get()).size() > 100, "Column cover");
         var origin = h.absolutePos(new BlockPos(8, 2, 8));
         settings.setBoundingBox(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
@@ -337,6 +360,19 @@ public final class OlympusGameTests {
         var boss = bosses.getFirst();
         check(h, boss.requiresCustomPersistence() && level.noCollision(boss), "Medusa must persist and have room");
         near(h, boss.getHealth(), OlympusConfig.INSTANCE.medusaHealth.get(), "Medusa health");
+        var arenaTick = new net.neoforged.neoforge.event.tick.EntityTickEvent.Post(boss);
+        dev.xylonity.olympus.common.event.BossArenas.tick(arenaTick);
+        check(h, boss.hasHome(), "Template boss must have a home");
+        var home = boss.position();
+        boss.setPos(home.add(0, 15, 0));
+        dev.xylonity.olympus.common.event.BossArenas.tick(arenaTick);
+        check(h, boss.distanceToSqr(home) < 9 && level.noCollision(boss), "Medusa returns to clear ground");
+        var obstruction = boss.blockPosition().above(3);
+        var old = level.getBlockState(obstruction);
+        level.setBlockAndUpdate(obstruction, Blocks.STONE.defaultBlockState());
+        dev.xylonity.olympus.common.event.BossArenas.tick(arenaTick);
+        check(h, level.noCollision(boss), "A blocked spawn must not trap Medusa");
+        level.setBlockAndUpdate(obstruction, old);
         boss.setHealth(boss.getMaxHealth() / 2);
         boss.tick();
         check(h, boss.isEnraged(), "Mask must break at half health");
@@ -426,6 +462,12 @@ public final class OlympusGameTests {
         player.setData(OlympusAttachments.AEGIS_READY_AT, 0L);
         player.hurtServer(level, second.damageSources().mobAttack(second), 6);
         check(h, !second.hasEffect(OlympusMobEffects.PETRIFIED), "Lowered Aegis cannot counter");
+        check(h, player.getData(OlympusAttachments.HUD_COMBAT_UNTIL) == level.getGameTime() + 100,
+                "Incoming hit starts five seconds of HUD combat");
+        player.removeData(OlympusAttachments.HUD_COMBAT_UNTIL);
+        first.hurtServer(level, player.damageSources().playerAttack(player), 2);
+        check(h, player.getData(OlympusAttachments.HUD_COMBAT_UNTIL) == level.getGameTime() + 100,
+                "Outgoing hit starts five seconds of HUD combat");
         h.succeed();
     }
 
@@ -478,8 +520,8 @@ public final class OlympusGameTests {
         var override = temple.spawnOverrides().get(net.minecraft.world.entity.MobCategory.MONSTER);
         check(h, override != null
                 && override.boundingBox() == net.minecraft.world.level.levelgen.structure.StructureSpawnOverride.BoundingBoxType.STRUCTURE
-                && override.spawns().unwrap().stream().anyMatch(entry -> entry.value().type() == OlympusEntities.SIREN.get()),
-                "Sunken temple spawns sirens like an ocean monument");
+                && override.spawns().unwrap().isEmpty(),
+                "No ambient monsters compete with the siren waves");
         var box = net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
                 h.absolutePos(pos).offset(-5, -2, -5), h.absolutePos(pos).offset(5, 4, 5));
         int cap = OlympusConfig.INSTANCE.sirenTempleMaxCount.get();
@@ -563,23 +605,84 @@ public final class OlympusGameTests {
         var level = h.getLevel();
         var template = level.getStructureTemplateManager().get(Olympus.of(name)).orElseThrow();
         var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
-        var chests = template.filterBlocks(BlockPos.ZERO, settings, Blocks.CHEST);
-        near(h, chests.size(), 2, name + " treasure count");
+        near(h, template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.LOCKED_CHEST.get()).size(), 2, name + " locked treasure");
         var lootId = Olympus.of("chests/" + name);
-        for (var chest : chests) {
-            check(h, chest.nbt().getStringOr("LootTable", "").equals(lootId.toString()), name + " loot");
-        }
         check(h, level.getServer().reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, lootId))
                 != net.minecraft.world.level.storage.loot.LootTable.EMPTY, name + " loot table missing");
         var spawn = h.absolutePos(new BlockPos(8, 2, 8));
         settings.setBoundingBox(net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(
                 spawn.offset(-3, -1, -3), spawn.offset(3, 5, 3))).setFinalizeEntities(true);
         template.placeInWorld(level, spawn.subtract(localSpawn), spawn, settings, level.getRandom(), 2);
+        if (name.equals("sunken_temple") || name.equals("spartan_barracks")) {
+            near(h, template.filterBlocks(BlockPos.ZERO, new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(),
+                    OlympusBlocks.PARTHENON_SPAWNER.get()).size(), 1, "One wave spawner per dungeon");
+            dungeonWaves(h, name, spawn);
+            return;
+        }
         var guardians = level.getEntitiesOfClass(Mob.class, new net.minecraft.world.phys.AABB(spawn).inflate(2), mob -> mob.getType() == type);
         near(h, guardians.size(), 1, name + " guardian");
         var guard = guardians.getFirst();
         check(h, (guard.isPersistenceRequired() || guard.requiresCustomPersistence()) && level.noCollision(guard), name + " guardian spawn");
         h.succeed();
+    }
+
+    private static void dungeonWaves(GameTestHelper h, String name, BlockPos home) {
+        var level = h.getLevel();
+        var area = new net.minecraft.world.phys.AABB(home).inflate(5);
+        check(h, level.getBlockEntity(home) instanceof ParthenonSpawnerBlockEntity, "Missing " + name + " spawner");
+        var spawner = (ParthenonSpawnerBlockEntity) level.getBlockEntity(home);
+        check(h, level.getEntitiesOfClass(Mob.class, area).isEmpty(), "No static guards");
+        discoveryFixture(level, home, name);
+        var first = player(h);
+        var second = player(h);
+        first.setPos(Vec3.atCenterOf(home.above()));
+        second.setPos(Vec3.atCenterOf(home.above(2)));
+        check(h, StructureDiscoveries.discover(first), "Discover " + name);
+        boolean water = name.equals("sunken_temple");
+        var regular = water ? OlympusEntities.SIREN.get() : OlympusEntities.CURSED_HOPLITE.get();
+        ParthenonSpawnerBlockEntity.serverTick(level, home, level.getBlockState(home), spawner);
+        var guards = level.getEntitiesOfClass(Mob.class, area);
+        check(h, guards.size() == 2 && guards.stream().allMatch(m -> m.getType() == regular
+                && level.isWaterAt(m.blockPosition()) == water && m.isPersistenceRequired()), name + " first wave");
+        for (var guard : guards) {
+            guard.hurtServer(level, first.damageSources().playerAttack(first), 10000);
+            guard.discard();
+        }
+        check(h, first.getInventory().countItem(OlympusItems.DUNGEON_KEY.get()) == 0, "No key between waves");
+        ParthenonSpawnerBlockEntity.serverTick(level, home, level.getBlockState(home), spawner);
+        // Reload the actual spawner NBT between waves, including its type and next action.
+        var saved = spawner.saveWithFullMetadata(level.registryAccess());
+        var restored = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(home, level.getBlockState(home),
+                saved, level.registryAccess());
+        check(h, restored instanceof ParthenonSpawnerBlockEntity, "Restore wave spawner from save");
+        level.removeBlockEntity(home);
+        level.setBlockEntity(restored);
+        h.runAfterDelay(42, () -> {
+            var wave = level.getEntitiesOfClass(Mob.class, area);
+            near(h, wave.size(), 3, name + " second wave");
+            near(h, wave.stream().filter(m -> m.getType() == regular).count(), water ? 3 : 2, "Regular guards");
+            near(h, wave.stream().filter(m -> m.getType() == OlympusEntities.HOPLITE_CAPTAIN.get()).count(),
+                    water ? 0 : 1, "Captain only in final barracks wave");
+            for (var guard : wave) {
+                guard.hurtServer(level, second.damageSources().playerAttack(second), 10000);
+                guard.discard();
+            }
+            check(h, BossReturns.journal(first).isEmpty(), "No separate cooldown for a wave mob");
+            h.runAfterDelay(110, () -> {
+                for (var fighter : List.of(first, second)) {
+                    near(h, fighter.getInventory().countItem(OlympusItems.DUNGEON_KEY.get()), 1, "One key across both waves");
+                    check(h, fighter.getInventory().countItem(water ? Items.PRISMARINE_CRYSTALS : Items.GOLD_INGOT) > 0,
+                            "Personal wave loot for both participants");
+                }
+                var entry = BossReturns.journal(first).getCompoundOrEmpty("wave/" + home.asLong());
+                check(h, name.equals(entry.getStringOr("dungeon", "")), "Correct dungeon name in journal");
+                long ready = entry.getLongOr("ready", 0);
+                check(h, Math.abs(ready - level.getOverworldClockTime() - BossReturns.DELAY) < 20,
+                        "Ten days until next wave challenge");
+                check(h, !BossReturns.wavesReady(level, home, name), "Cooldown prevents immediate replay");
+                h.succeed();
+            });
+        });
     }
 
     private static void gorgonRelics(GameTestHelper h) {
@@ -616,6 +719,7 @@ public final class OlympusGameTests {
         var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings();
         for (int i = 0; i < 4; i++) {
             var template = h.getLevel().getStructureTemplateManager().get(Olympus.of("minotaur_labyrinth_" + i)).orElseThrow();
+            near(h, template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.LOCKED_CHEST.get()).size(), 2, "Locked labyrinth chests");
             near(h, template.filterBlocks(BlockPos.ZERO, settings, Blocks.LADDER).size(), 16, "Entrance ladder");
             check(h, !template.filterBlocks(BlockPos.ZERO, settings, Blocks.MAGMA_BLOCK).isEmpty(), "Missing trap");
             check(h, !template.filterBlocks(BlockPos.ZERO, settings, OlympusBlocks.CRACKED_PENTELIC_MARBLE_BRICK.get()).isEmpty(), "Missing weak wall");
@@ -657,6 +761,19 @@ public final class OlympusGameTests {
         var player = player(h);
         var wings = new ItemStack(OlympusItems.ICARUS_WINGS.get());
         check(h, wings.has(net.minecraft.core.component.DataComponents.GLIDER), "Wings must glide");
+        var enchantments = h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+        var anvil = new net.minecraft.world.inventory.AnvilMenu(1, player.getInventory());
+        for (var key : java.util.List.of(Enchantments.UNBREAKING, Enchantments.MENDING)) {
+            var enchantment = enchantments.getOrThrow(key);
+            var book = EnchantmentHelper.createBook(new EnchantmentInstance(enchantment, enchantment.value().getMaxLevel()));
+            anvil.getSlot(0).set(wings);
+            anvil.getSlot(1).set(book);
+            anvil.createResult();
+            wings = anvil.getSlot(2).getItem().copy();
+            check(h, wings.is(OlympusItems.ICARUS_WINGS.get()), "Wings must accept " + key);
+        }
+        near(h, EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.UNBREAKING), wings), 3, "Unbreaking III");
+        near(h, EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.MENDING), wings), 1, "Mending");
         player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, wings);
         player.startFallFlying();
         player.setLastClientInput(new net.minecraft.world.entity.player.Input(false, false, false, false, true, false, false));
@@ -680,9 +797,20 @@ public final class OlympusGameTests {
         near(h, swift.getDeltaMovement().length(), speed * OlympusConfig.INSTANCE.hermesBoost.get(), "Hermes speed");
         player.setPos(player.getX(), OlympusConfig.INSTANCE.icarusHeatHeight.get() + 1, player.getZ());
         int limit = OlympusConfig.INSTANCE.icarusHeatSeconds.get() * 20;
+        int critical = OlympusConfig.INSTANCE.icarusHeatHeight.get();
+        near(h, ArtifactSets.meltingSeconds(limit - 1, true, critical), 1, "Round final tick up");
+        near(h, ArtifactSets.meltingSeconds(0, true, critical), limit / 20, "Full flight time at threshold");
+        near(h, ArtifactSets.meltingSeconds(limit - 1, true, critical - 0.1), 0, "Hide warning below threshold");
+        near(h, ArtifactSets.meltingSeconds(limit - 1, false, critical), 0, "Hide warning after landing");
         player.getPersistentData().putInt("olympus:icarus_heat", limit - 2);
         ArtifactSets.tick(tick);
         check(h, player.isFallFlying() && !wings.isEmpty(), "Wings must survive below 100%");
+        near(h, ArtifactSets.heat(wings), limit - 1, "Heat migrates to the wings");
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(OlympusItems.ICARUS_WINGS.get()));
+        ArtifactSets.tick(tick);
+        near(h, ArtifactSets.heat(wings), limit - 1, "Unequipping cannot clear heat");
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, wings);
+        player.startFallFlying();
         player.setDeltaMovement(1, 1, 0);
         player.tickCount = 1;
         ArtifactSets.tick(tick);
@@ -740,6 +868,7 @@ public final class OlympusGameTests {
         OlympusItems.HADES_BIDENT.get().use(h.getLevel(), player, InteractionHand.MAIN_HAND);
         near(h, h.getLevel().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(4),
                 BidentMinionAbility::isMinion).size(), 3, "Army formation");
+        near(h, BidentMinionAbility.activeCount(player), 3, "Bident HUD count");
         h.succeed();
     }
 
@@ -765,7 +894,7 @@ public final class OlympusGameTests {
     }
 
     private static void registeredContent(GameTestHelper h) {
-        near(h, OlympusItems.ITEMS.getEntries().size(), 53, "Item count");
+        near(h, OlympusItems.ITEMS.getEntries().size(), 54, "Item count");
         near(h, OlympusEntities.ENTITIES.getEntries().size(), 19, "Entity count");
         OlympusItems.ITEMS.getEntries().forEach(entry -> check(h, !entry.get().getDefaultInstance().isEmpty(), "Empty item " + entry.getId()));
         OlympusBlocks.BLOCKS.getEntries().forEach(entry -> check(h, entry.get().defaultBlockState().getBlock() == entry.get(), "Block state " + entry.getId()));
@@ -992,6 +1121,75 @@ public final class OlympusGameTests {
         h.succeed();
     }
 
+    private static FakePlayer pvpPlayer(GameTestHelper h, String name) {
+        // NeoForge's default FakePlayer refuses all PvP.
+        return preparePlayer(h, new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), name)) {
+            @Override
+            public boolean canHarmPlayer(net.minecraft.world.entity.player.Player other) {
+                return other != this;
+            }
+        });
+    }
+
+    private static void thunderboltPvp(GameTestHelper h) {
+        var thrower = pvpPlayer(h, "Thrower");
+        var protectedPlayer = player(h);
+        var opponent = pvpPlayer(h, "Opponent");
+        protectedPlayer.setPos(thrower.position().add(0, 0, 2));
+        opponent.setPos(thrower.position().add(0, 0, 5));
+        thrower.setYRot(0);
+        thrower.setXRot(0);
+        var stack = new ItemStack(OlympusItems.THUNDERBOLT.get());
+        thrower.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        var weapon = stack.getItem();
+        check(h, weapon.releaseUsing(stack, h.getLevel(), thrower, weapon.getUseDuration(stack, thrower) - 10), "PvP throw");
+        var bolt = h.getLevel().getEntitiesOfClass(dev.xylonity.olympus.common.entity.projectile.ThunderboltEntity.class,
+                thrower.getBoundingBox().inflate(2)).getFirst();
+        for (int i = 0; i < 5 && bolt.isAlive(); i++) bolt.tick();
+        near(h, protectedPlayer.getHealth(), 20, "Thunderbolt skips PvP protection");
+        near(h, opponent.getHealth(), 20 - OlympusConfig.INSTANCE.thunderboltPlayerDamage.get(), "Thunderbolt PvP damage");
+        h.succeed();
+    }
+
+    private static void eagleEyePvp(GameTestHelper h) {
+        var wearer = pvpPlayer(h, "Zeus");
+        var opponent = pvpPlayer(h, "Opponent");
+        var protectedPlayer = player(h);
+        opponent.setPos(wearer.position().add(2, 0, 0));
+        protectedPlayer.setPos(wearer.position().add(1, 0, 0));
+        wearer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(OlympusItems.EAGLE_EYE_OF_ZEUS.get()));
+        dev.xylonity.olympus.common.ascent.Powers.relic(
+                new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem(wearer, InteractionHand.MAIN_HAND));
+        check(h, opponent.hasEffect(MobEffects.GLOWING) && opponent.getEffect(MobEffects.GLOWING).getDuration() == 200,
+                "Eagle Eye reveals PvP opponents for ten seconds");
+        check(h, !wearer.hasEffect(MobEffects.GLOWING) && !protectedPlayer.hasEffect(MobEffects.GLOWING),
+                "Eagle Eye skips wearer and protected players");
+        h.succeed();
+    }
+
+    private static void zeusPvpLightning(GameTestHelper h) {
+        var attacker = pvpPlayer(h, "Zeus");
+        equip(h, attacker, "bracelet", OlympusItems.BRACERS_OF_ZEUS.get());
+        var first = pvpPlayer(h, "First");
+        first.setPos(attacker.position().add(1, 0, 0));
+        var second = pvpPlayer(h, "Second");
+        second.setPos(attacker.position().add(3, 0, 0));
+        var protectedPlayer = player(h);
+        protectedPlayer.setPos(attacker.position().add(2, 0, 0));
+        first.hurtServer(h.getLevel(), h.getLevel().damageSources().playerAttack(attacker), 1);
+        near(h, first.getHealth(), 15, "Player takes hit and lightning damage");
+        near(h, second.getHealth(), 18, "Player takes chain damage");
+        check(h, first.hasEffect(OlympusMobEffects.LIGHTNING_STUN) && second.hasEffect(OlympusMobEffects.LIGHTNING_STUN),
+                "Lightning stuns both PvP targets");
+        int stun = first.getEffect(OlympusMobEffects.LIGHTNING_STUN).getDuration();
+        check(h, stun >= 10 && stun <= 20, "PvP stun duration");
+        for (var safe : java.util.List.of(attacker, protectedPlayer)) {
+            near(h, safe.getHealth(), 20, "Lightning skips wearer and protected players");
+            check(h, !safe.hasEffect(OlympusMobEffects.LIGHTNING_STUN), "Protected players must not be stunned");
+        }
+        h.succeed();
+    }
+
     private static void aresCharge(GameTestHelper h) {
         var player = player(h);
         ItemStack spear = new ItemStack(OlympusItems.SPEAR_OF_ARES.get());
@@ -1076,6 +1274,420 @@ public final class OlympusGameTests {
         h.succeed();
     }
 
+    // A real structure reference with a movable test piece, without placing blocks in the flat world.
+    static void discoveryFixture(ServerLevel level, BlockPos pos) {
+        discoveryFixture(level, pos, "gorgon_temple");
+    }
+
+    static void discoveryFixture(ServerLevel level, BlockPos pos, String structure) {
+        var type = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(Olympus.of(structure));
+        var piece = new DesertPyramidPiece(level.getRandom(), pos.getX(), pos.getZ());
+        var center = piece.getBoundingBox().getCenter();
+        piece.move(pos.getX() - center.getX(), pos.getY() - center.getY(), pos.getZ() - center.getZ());
+        var origin = ChunkPos.containing(pos);
+        var start = new StructureStart(type, origin, 0, new PiecesContainer(List.of(piece)));
+        level.getChunkAt(pos).setStartForStructure(type, start);
+        piece.getBoundingBox().intersectingChunks().forEach(chunk ->
+                level.getChunk(chunk.x(), chunk.z()).addReferenceForStructure(type, origin.pack()));
+    }
+
+    private static void combatOptions(GameTestHelper h) {
+        check(h, !OlympusServerEvents.crossesWarningThreshold(2000, 1799, 1800)
+                && OlympusServerEvents.crossesWarningThreshold(2000, 1800, 1801)
+                && !OlympusServerEvents.crossesWarningThreshold(2000, 1801, 1802)
+                && !OlympusServerEvents.crossesWarningThreshold(2000, 0, 2000), "Warn once below ten percent");
+        var first = pvpPlayer(h, "AllyOne");
+        var second = pvpPlayer(h, "AllyTwo");
+        var board = h.getLevel().getScoreboard();
+        var team = board.addPlayerTeam("OlympusAllies");
+        var config = OlympusConfig.INSTANCE;
+        boolean original = config.bracersFriendlyFire.get();
+        try {
+            board.addPlayerToTeam(first.getScoreboardName(), team);
+            board.addPlayerToTeam(second.getScoreboardName(), team);
+            team.setAllowFriendlyFire(true);
+            config.bracersFriendlyFire.set(true);
+            check(h, AbilityTargets.allowed(first, second, config.bracersFriendlyFire), "Enabled allied lightning");
+            check(h, !AbilityTargets.allowed(first, second, config.thunderboltFriendlyFire), "Independent ability rules");
+            team.setAllowFriendlyFire(false);
+            check(h, !AbilityTargets.allowed(first, second, config.bracersFriendlyFire), "Team veto");
+        } finally {
+            board.removePlayerTeam(team);
+            config.bracersFriendlyFire.set(original);
+        }
+        h.succeed();
+    }
+
+    private static void sirenPairKeys(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(6, 3, 6));
+        discoveryFixture(level, pos, "sunken_temple");
+        var first = player(h);
+        var second = player(h);
+        first.setPos(Vec3.atCenterOf(pos.south(4)));
+        second.setPos(Vec3.atCenterOf(pos.south(5)));
+        for (int i = 0; i < 36; i++) second.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+        for (var home : List.of(pos, pos.east(3))) {
+            level.setBlockAndUpdate(home, Blocks.WATER.defaultBlockState());
+            var siren = OlympusEntities.SIREN.get().create(level, null, home, EntitySpawnReason.STRUCTURE, false, false);
+            check(h, level.addFreshEntity(siren), "Spawn temple siren");
+            var killer = home.equals(pos) ? first : second;
+            siren.hurtServer(level, killer.damageSources().playerAttack(killer), 10000);
+            siren.discard();
+            if (home.equals(pos)) check(h, first.getMainHandItem().isEmpty(), "First guard alone awards no key");
+        }
+        check(h, first.getMainHandItem().is(OlympusItems.DUNGEON_KEY), "First guard contributor receives key");
+        second.getInventory().clearContent();
+        DungeonLoot.collect(second);
+        DungeonLoot.collect(second);
+        near(h, second.getInventory().countItem(OlympusItems.DUNGEON_KEY.get()), 1, "Exactly one deferred key");
+        var area = new net.minecraft.world.phys.AABB(pos).inflate(5);
+        level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class, area).forEach(Entity::discard);
+        var data = level.getDataStorage().computeIfAbsent(BossReturns.TYPE);
+        data.process(level, level.getOverworldClockTime() + BossReturns.DELAY);
+        near(h, level.getEntitiesOfClass(dev.xylonity.olympus.common.entity.SirenEntity.class, area).size(), 2,
+                "Both sirens return underwater");
+        h.succeed();
+    }
+
+    private static void dungeonReset(GameTestHelper h) {
+        var level = h.getLevel();
+        // This integration test must never issue a world-wide command in a user's save.
+        if (!(level.getServer() instanceof GameTestServer)) {
+            h.succeed();
+            return;
+        }
+        var admin = player(h);
+        check(h, adminCommand(admin, "dungeon reset confirm") == 0, "No reset without a preview");
+        var origin = new BlockPos(145, 180, 96);
+        var rotation = net.minecraft.world.level.block.Rotation.CLOCKWISE_90;
+        var template = net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement.single("olympus:minotaur_labyrinth_2")
+                .apply(net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.RIGID);
+        var box = template.getBoundingBox(level.getStructureTemplateManager(), origin, rotation);
+        var piece = new net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece(level.getStructureTemplateManager(),
+                template, origin, 0, rotation, box, net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.APPLY_WATERLOGGING);
+        var type = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(Olympus.of("minotaur_labyrinth"));
+        var startPos = ChunkPos.containing(origin);
+        var start = new StructureStart(type, startPos, 0, new PiecesContainer(List.of(piece)));
+        box.intersectingChunks().forEach(pos -> level.getChunk(pos.x(), pos.z()).addReferenceForStructure(type, startPos.pack()));
+        level.getChunkAt(origin).setStartForStructure(type, start);
+        // Stack independent starts at different heights in one origin chunk to exercise multi-start indexing.
+        var checks = new java.util.ArrayList<BlockPos>();
+        var waveSpawners = new java.util.HashMap<BlockPos, String>();
+        var names = List.of("celestial_parthenon", "gorgon_temple", "hydra_lair", "sunken_temple", "spartan_barracks");
+        for (int i = 0; i < names.size(); i++) {
+            var name = names.get(i);
+            var base = origin.below(34 * (i + 1));
+            var element = net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement.single("olympus:" + name)
+                    .apply(net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool.Projection.RIGID);
+            var bounds = element.getBoundingBox(level.getStructureTemplateManager(), base, rotation);
+            var part = new net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece(level.getStructureTemplateManager(),
+                    element, base, 0, rotation, bounds, net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.APPLY_WATERLOGGING);
+            var structure = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(Olympus.of(name));
+            bounds.intersectingChunks().forEach(pos -> level.getChunk(pos.x(), pos.z()).addReferenceForStructure(structure, startPos.pack()));
+            level.getChunkAt(base).setStartForStructure(structure, new StructureStart(structure, startPos, 0, new PiecesContainer(List.of(part))));
+            var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings().setRotation(rotation);
+            for (var wave : level.getStructureTemplateManager().get(Olympus.of(name)).orElseThrow()
+                    .filterBlocks(base, settings, OlympusBlocks.PARTHENON_SPAWNER.get())) {
+                waveSpawners.put(wave.pos(), name);
+            }
+            for (var marker : level.getStructureTemplateManager().get(Olympus.of(name)).orElseThrow()
+                    .filterBlocks(base, settings, OlympusBlocks.LOCKED_CHEST.get())) {
+                checks.add(marker.pos());
+                level.setBlockAndUpdate(marker.pos(), Blocks.DIAMOND_BLOCK.defaultBlockState());
+            }
+        }
+        var spawner = origin.below(34).offset(new BlockPos(18, 13, 15).rotate(rotation));
+        level.setBlockAndUpdate(spawner, OlympusBlocks.PARTHENON_SPAWNER.get().defaultBlockState());
+        var previousSpawner = level.getBlockEntity(spawner);
+        var chest = origin.offset(new BlockPos(34, 1, 42).rotate(rotation));
+        var home = origin.offset(new BlockPos(38, 1, 38).rotate(rotation));
+        var outside = origin.above(26);
+        level.setBlockAndUpdate(chest, Blocks.DIAMOND_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(outside, Blocks.EMERALD_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(home.below(), Blocks.STONE.defaultBlockState());
+        var old = OlympusEntities.MINOTAUR.get().create(level, null, home, EntitySpawnReason.STRUCTURE, false, false);
+        old.setNoAi(true);
+        level.addFreshEntity(old);
+        var oldId = old.getUUID();
+        var drop = new net.minecraft.world.entity.item.ItemEntity(level, home.getX() + 0.5, home.getY(), home.getZ() + 0.5,
+                new ItemStack(Items.STICK));
+        drop.setNoGravity(true);
+        drop.setDeltaMovement(Vec3.ZERO);
+        level.addFreshEntity(drop);
+        boolean[] confirmed = {false};
+        var shortRegion = net.minecraft.world.level.dimension.DimensionType.getStorageFolder(level.dimension(),
+                level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT))
+                .resolve("region").resolve("r.9999.9999.mca");
+        h.onEachTick(() -> {
+            if (h.getTick() < 175) return;
+            if (h.getTick() == 175) {
+                try {
+                    java.nio.file.Files.createDirectories(shortRegion.getParent());
+                    java.nio.file.Files.write(shortRegion, new byte[128]);
+                } catch (java.io.IOException error) {
+                    throw new AssertionError(error);
+                }
+                BossReturns.wavesCleared(level, spawner, "celestial_parthenon", BossReturns.PARTHENON_DELAY);
+                check(h, adminCommand(admin, "dungeon reset") == 1, "Start saved region scan");
+                return;
+            }
+            if (h.getTick() % 25 != 0 && !confirmed[0]) return;
+            if (!confirmed[0]) {
+                confirmed[0] = adminCommand(admin, "dungeon reset confirm") == 1;
+                if (confirmed[0]) {
+                    try {
+                        java.nio.file.Files.deleteIfExists(shortRegion);
+                    } catch (java.io.IOException ignored) {}
+                }
+                return;
+            }
+            if (!level.hasChunkAt(chest) || !level.getBlockState(chest).is(OlympusBlocks.LOCKED_CHEST)) return;
+            if (!checks.stream().allMatch(pos -> level.hasChunkAt(pos) && level.getBlockState(pos).is(OlympusBlocks.LOCKED_CHEST))) return;
+            near(h, waveSpawners.size(), 3, "All three wave templates have a spawner");
+            waveSpawners.forEach((pos, expected) -> {
+                var block = level.getBlockEntity(pos);
+                check(h, block instanceof ParthenonSpawnerBlockEntity && expected.equals(block.saveWithoutMetadata(level.registryAccess())
+                        .getStringOr("wave_dungeon", "")), "Reset preserves encounter type " + expected);
+            });
+            check(h, level.getBlockEntity(spawner) instanceof ParthenonSpawnerBlockEntity
+                    && level.getBlockEntity(spawner) != previousSpawner && BossReturns.wavesReady(level, spawner, "celestial_parthenon"),
+                    "Fresh Parthenon spawner and cleared cooldown");
+            check(h, level.getBlockState(outside).is(Blocks.EMERALD_BLOCK), "Outside terrain unchanged");
+            check(h, level.getEntity(oldId) == null && level.getEntity(drop.getUUID()) == null, "Old boss and drops removed");
+            var bosses = level.getEntitiesOfClass(dev.xylonity.olympus.common.entity.MinotaurEntity.class,
+                    net.minecraft.world.phys.AABB.of(box));
+            check(h, bosses.size() == 1 && bosses.getFirst().getSpawnType() == EntitySpawnReason.STRUCTURE,
+                    "Exactly one new structure boss");
+            h.succeed();
+        });
+    }
+
+    private static void bossReturns(GameTestHelper h) {
+        var level = h.getLevel();
+        var home = h.absolutePos(new BlockPos(6, 3, 6));
+        discoveryFixture(level, home);
+        level.setBlockAndUpdate(home.below(), Blocks.STONE.defaultBlockState());
+        // NeoForge's FakePlayer otherwise discards menu providers without ever invoking them.
+        var visitor = preparePlayer(h, new FakePlayer(level, new GameProfile(UUID.randomUUID(), "LootTester")) {
+            @Override
+            public java.util.OptionalInt openMenu(net.minecraft.world.MenuProvider provider,
+                    Consumer<net.minecraft.network.RegistryFriendlyByteBuf> writer) {
+                var menu = provider.createMenu(1, getInventory(), this);
+                if (menu == null) return java.util.OptionalInt.empty();
+                containerMenu = menu;
+                return java.util.OptionalInt.of(1);
+            }
+        });
+        visitor.setPos(Vec3.atCenterOf(home));
+        check(h, StructureDiscoveries.discover(visitor), "Arena discovery");
+        var boss = OlympusEntities.MEDUSA.get().create(level, null, home, EntitySpawnReason.STRUCTURE, false, false);
+        check(h, level.addFreshEntity(boss), "Spawn arena boss");
+        visitor.setPos(Vec3.atCenterOf(home.east(40)));
+        boss.setTarget(visitor);
+        check(h, boss.getTarget() == null && !boss.getPersistentData().contains("olympus:arena_warning"),
+                "Outside-arena target blocked without warning");
+        visitor.setPos(Vec3.atCenterOf(home.east(6)));
+        boss.setTarget(visitor);
+        check(h, boss.getTarget() == null, "Warning before targeting");
+        boss.getPersistentData().putLong("olympus:arena_warning", level.getGameTime());
+        boss.setTarget(visitor);
+        check(h, boss.getTarget() == visitor, "Arena fight after warning");
+        var ally = player(h);
+        var spectator = player(h);
+        var chestPos = home.north(2);
+        level.setBlockAndUpdate(chestPos, OlympusBlocks.LOCKED_CHEST.get().defaultBlockState());
+        var site = DungeonLoot.at(level, chestPos);
+        check(h, site != null && PersonalChest.open(1, visitor, chestPos, site) == null, "Locked before victory");
+        boss.hurtServer(level, visitor.damageSources().playerAttack(visitor), 4);
+        boss.setInvulnerableTime(0);
+        boss.hurtServer(level, ally.damageSources().playerAttack(ally), 10000);
+        boss.discard();
+        var key = visitor.getMainHandItem().copy();
+        check(h, key.is(OlympusItems.DUNGEON_KEY) && ally.getMainHandItem().is(OlympusItems.DUNGEON_KEY),
+                "Both attackers receive keys");
+        check(h, visitor.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> stack.is(OlympusItems.MEDUSA_HEAD))
+                && ally.getInventory().getNonEquipmentItems().stream().anyMatch(stack -> stack.is(OlympusItems.MEDUSA_HEAD)),
+                "Both participants receive the boss drop");
+        spectator.setItemInHand(InteractionHand.MAIN_HAND, key.copy());
+        check(h, PersonalChest.open(1, spectator, chestPos, site) == null, "A bystander cannot use a stolen key");
+        h.useBlock(new BlockPos(6, 3, 4), visitor);
+        var one = visitor.containerMenu;
+        var two = PersonalChest.open(1, ally, chestPos, site);
+        check(h, one instanceof PersonalChest && two != null && visitor.getMainHandItem().isEmpty() && ally.getMainHandItem().isEmpty(),
+                "Consume one key per participant");
+        check(h, !one.getSlot(0).container.isEmpty() && !two.getSlot(0).container.isEmpty(), "Both receive loot");
+        for (int i = 0; i < 27; i++) one.getSlot(i).remove(64);
+        visitor.closeContainer();
+        var otherPos = chestPos.east();
+        level.setBlockAndUpdate(otherPos, OlympusBlocks.LOCKED_CHEST.get().defaultBlockState());
+        var other = PersonalChest.open(2, visitor, otherPos, site);
+        check(h, other != null && !other.getSlot(0).container.isEmpty(), "One personal key opens both chests");
+        var again = PersonalChest.open(2, visitor, chestPos, site);
+        check(h, again.getSlot(0).container.isEmpty() && !two.getSlot(0).container.isEmpty(), "No reroll or shared inventory");
+        long ready = level.getOverworldClockTime() + 240000;
+        var entries = BossReturns.journal(visitor);
+        check(h, entries.size() == 1 && entries.getCompoundOrEmpty(entries.keySet().iterator().next())
+                .getLongOr("ready", -1) == ready, "Ten days after victory");
+        check(h, BossReturns.journal(player(h)).isEmpty(), "Undiscovered boss location is private");
+        var data = level.getDataStorage().computeIfAbsent(BossReturns.TYPE);
+        var codec = BossReturns.TYPE.codecFactory().create(level);
+        var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+        var saved = codec.encodeStart(ops, data).getOrThrow();
+        var restored = codec.parse(ops, saved).getOrThrow();
+        var area = new net.minecraft.world.phys.AABB(home).inflate(2);
+        level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).forEach(Entity::discard);
+        level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class, area).forEach(Entity::discard);
+        restored.process(level, ready - 1);
+        check(h, level.getEntitiesOfClass(MedusaEntity.class, area).isEmpty(), "No early return");
+        level.setBlockAndUpdate(home, Blocks.STONE.defaultBlockState());
+        restored.process(level, ready);
+        check(h, level.getEntitiesOfClass(MedusaEntity.class, area).isEmpty(), "Obstructed arena");
+        level.setBlockAndUpdate(home, Blocks.AIR.defaultBlockState());
+        var previousDifficulty = level.getServer().getWorldData().getDifficulty();
+        try {
+            level.getServer().setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+            restored.process(level, ready);
+            check(h, level.getEntitiesOfClass(MedusaEntity.class, area).isEmpty(), "Peaceful must not spawn or delete pending boss");
+        } finally {
+            level.getServer().setDifficulty(previousDifficulty, true);
+        }
+        restored.process(level, ready);
+        restored.process(level, ready);
+        var spawned = level.getEntitiesOfClass(MedusaEntity.class, area);
+        near(h, spawned.size(), 1, "Exactly one return after Peaceful and reload");
+        visitor.setItemInHand(InteractionHand.MAIN_HAND, key);
+        check(h, PersonalChest.open(3, visitor, chestPos, site) == null, "Old key expires at respawn");
+        var next = spawned.getFirst();
+        next.hurtServer(level, visitor.damageSources().playerAttack(visitor), 10000);
+        check(h, PersonalChest.open(4, visitor, chestPos, site) == null, "Old key cannot open a new round");
+        for (int i = 1; i < 9; i++) {
+            if (visitor.getInventory().getItem(i).is(OlympusItems.DUNGEON_KEY)) visitor.getInventory().setSelectedSlot(i);
+        }
+        var fresh = PersonalChest.open(5, visitor, chestPos, site);
+        check(h, fresh != null && !fresh.getSlot(0).container.isEmpty(), "New victory rolls new loot");
+        spawned.forEach(Entity::discard);
+        level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).forEach(Entity::discard);
+        level.getEntitiesOfClass(net.minecraft.world.entity.ExperienceOrb.class, area).forEach(Entity::discard);
+        var rewound = codec.parse(ops, saved).getOrThrow();
+        long rewoundNow = ready - BossReturns.DELAY - 1000;
+        rewound.process(level, rewoundNow);
+        rewound.process(level, ready - 1001);
+        check(h, level.getEntitiesOfClass(MedusaEntity.class, area).isEmpty(), "Rewound timer still waits ten days");
+        rewound.process(level, ready - 1000);
+        near(h, level.getEntitiesOfClass(MedusaEntity.class, area).size(), 1, "Rewound timer clamped to ten days");
+        check(h, !AbilityTargets.allowed(visitor, visitor, OlympusConfig.INSTANCE.spearFriendlyFire), "No self hit");
+        h.succeed();
+    }
+
+    private static void discoveries(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = new BlockPos(95, 220, 32);
+        discoveryFixture(level, pos);
+        discoveryFixture(level, pos.east(64));
+        var visitor = player(h);
+        visitor.setPos(Vec3.atCenterOf(pos.below(40)));
+        check(h, !StructureDiscoveries.discover(visitor), "Passing underneath a landmark");
+        visitor.setPos(Vec3.atCenterOf(pos));
+        visitor.setGameMode(GameType.SPECTATOR);
+        check(h, !StructureDiscoveries.discover(visitor), "Spectators must not consume discoveries");
+        visitor.setGameMode(GameType.SURVIVAL);
+        check(h, StructureDiscoveries.discover(visitor), "First visit");
+        visitor.setPos(Vec3.atCenterOf(pos.east()));
+        check(h, !StructureDiscoveries.discover(visitor), "Crossing a chunk boundary inside one landmark");
+        var other = player(h);
+        other.setPos(Vec3.atCenterOf(pos));
+        check(h, StructureDiscoveries.discover(other), "Independent player discovery");
+
+        var reporter = net.minecraft.util.ProblemReporter.DISCARDING;
+        var save = net.minecraft.world.level.storage.TagValueOutput.createWithContext(reporter, level.registryAccess());
+        visitor.saveWithoutId(save);
+        var loaded = new FakePlayer(level, visitor.getGameProfile());
+        loaded.load(net.minecraft.world.level.storage.TagValueInput.create(reporter, level.registryAccess(), save.buildResult()));
+        loaded.setPos(Vec3.atCenterOf(pos));
+        check(h, !StructureDiscoveries.discover(loaded), "Discovery saved with player");
+        loaded.setPos(Vec3.atCenterOf(pos.east(64)));
+        check(h, StructureDiscoveries.discover(loaded), "Second landmark of same kind");
+        h.succeed();
+    }
+
+    static final BlockPos LOOT_FIXTURE = new BlockPos(32, 220, 32);
+    static final GameProfile LOOT_PARTIAL = new GameProfile(new UUID(413, 78), "LootPartial");
+    static final GameProfile LOOT_OWNER = new GameProfile(new UUID(413, 77), "LootOwner");
+
+    private static void personalStructureLoot(GameTestHelper h) {
+        var level = h.getLevel();
+        var first = preparePlayer(h, new FakePlayer(level, LOOT_OWNER));
+        var second = preparePlayer(h, new FakePlayer(level, LOOT_PARTIAL));
+        var pos = LOOT_FIXTURE;
+        // Outside the test structure so the copied world can verify this claim after a server restart.
+        level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(pos);
+        var key = ResourceKey.create(Registries.LOOT_TABLE, Olympus.of("chests/hydra_lair"));
+        chest.setLootTable(key, 12345L);
+        check(h, chest.isEmpty() && chest.getLootTable() == key && !chest.canPlaceItem(0, new ItemStack(Items.STICK)),
+                "Automation must not generate or insert shared loot");
+        var one = chest.createMenu(1, first.getInventory(), first);
+        var two = chest.createMenu(2, second.getInventory(), second);
+        check(h, one instanceof PersonalChest && two instanceof PersonalChest, "Personal menus");
+        var a = one.getSlot(0).container;
+        var b = two.getSlot(0).container;
+        check(h, a != b && !a.isEmpty() && !b.isEmpty(), "Concurrent rolls are independent");
+        check(h, !one.getSlot(0).mayPlace(new ItemStack(Items.STICK)), "Extraction only");
+        int slot = 0;
+        while (a.getItem(slot).isEmpty()) slot++;
+        check(h, !one.quickMoveStack(first, slot).isEmpty(), "Shift-click loot");
+        var partial = java.util.stream.IntStream.range(0, 27).mapToObj(i -> a.getItem(i).copy()).toList();
+        one.removed(first);
+        var again = chest.createMenu(3, first.getInventory(), first);
+        for (int i = 0; i < 27; i++) {
+            check(h, ItemStack.matches(partial.get(i), again.getSlot(i).getItem()), "Partial claim changed slot " + i);
+            again.getSlot(i).remove(64);
+        }
+        again.removed(first);
+        check(h, !b.isEmpty() && chest.isEmpty(), "Other viewer keeps their loot");
+        check(h, chest.getDisplayName().equals(Component.translatable("container.olympus.personal_loot")), "Personal chest title");
+        check(h, b.countItem(Items.FLINT_AND_STEEL) == 1, "Guaranteed Hydra tool");
+        for (int i = 0; i < 27; i++) {
+            if (b.getItem(i).is(Items.FLINT_AND_STEEL)) two.getSlot(i).remove(1);
+        }
+        check(h, !b.isEmpty() && b.countItem(Items.FLINT_AND_STEEL) == 0, "Partial fixture");
+        two.removed(second);
+        var empty = chest.createMenu(4, first.getInventory(), first);
+        check(h, empty.getSlot(0).container.isEmpty(), "Empty claim rerolled");
+        empty.removed(first);
+        var ordinaryPos = new BlockPos(8, 2, 8);
+        h.setBlock(ordinaryPos, Blocks.CHEST);
+        var ordinary = (ChestBlockEntity) level.getBlockEntity(h.absolutePos(ordinaryPos));
+        ordinary.setLootTable(ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("minecraft:chests/simple_dungeon")), 99L);
+        var vanilla = ordinary.createMenu(5, first.getInventory(), first);
+        check(h, !(vanilla instanceof PersonalChest) && ordinary.getLootTable() == null, "Vanilla chest changed");
+        vanilla.removed(first);
+        ordinary.clearContent();
+        ordinary.setLootTable(key, 12345L);
+        var another = ordinary.createMenu(6, first.getInventory(), first);
+        check(h, !another.getSlot(0).container.isEmpty(), "Same player can loot another chest");
+        another.removed(first);
+        var absLeft = h.absolutePos(ordinaryPos);
+        var absRight = h.absolutePos(ordinaryPos.east());
+        level.setBlockAndUpdate(absLeft, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.NORTH)
+                .setValue(ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.LEFT));
+        level.setBlockAndUpdate(absRight, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.FACING, Direction.NORTH)
+                .setValue(ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.RIGHT));
+        var leftChest = (ChestBlockEntity) level.getBlockEntity(absLeft);
+        leftChest.setLootTable(key, 12345L);
+        var leftContainer = ChestBlock.getContainer((ChestBlock) Blocks.CHEST, level.getBlockState(absLeft), level, absLeft, true);
+        var rightContainer = ChestBlock.getContainer((ChestBlock) Blocks.CHEST, level.getBlockState(absRight), level, absRight, true);
+        check(h, leftContainer == leftChest && !leftContainer.canPlaceItem(0, new ItemStack(Items.STICK)),
+                "Adjacent normal chest must not bypass personal chest hopper lock");
+        check(h, rightContainer == level.getBlockEntity(absRight) && rightContainer.canPlaceItem(0, new ItemStack(Items.STICK)),
+                "Adjacent normal chest stays independently usable");
+        h.succeed();
+    }
+
     private static void unlockChest(GameTestHelper h) {
         var player = player(h);
         BlockPos pos = new BlockPos(8, 2, 8);
@@ -1089,6 +1701,7 @@ public final class OlympusGameTests {
         check(h, h.getBlockState(pos).is(Blocks.CHEST), "Key did not unlock chest");
         check(h, h.getBlockState(pos).getValue(ChestBlock.FACING) == Direction.EAST, "Chest facing changed");
         near(h, key.getCount(), 1, "Chest key consumption");
+        check(h, PersonalChest.matches((ChestBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(pos))), "Personal Parthenon loot");
         h.succeed();
     }
 
@@ -1096,12 +1709,17 @@ public final class OlympusGameTests {
         var player = player(h);
         BlockPos pos = new BlockPos(8, 1, 8);
         h.setBlock(pos, OlympusBlocks.PARTHENON_SPAWNER.get());
+        var home = h.absolutePos(pos);
+        discoveryFixture(h.getLevel(), home, "celestial_parthenon");
+        player.setPos(Vec3.atCenterOf(home.above()));
+        check(h, StructureDiscoveries.discover(player), "Discover Parthenon");
         var spawner = h.getBlockEntity(pos, ParthenonSpawnerBlockEntity.class);
         ParthenonSpawnerBlockEntity.serverTick(h.getLevel(), h.absolutePos(pos), h.getBlockState(pos), spawner);
         var bounds = new net.minecraft.world.phys.AABB(h.absolutePos(pos)).inflate(10);
         var first = h.getLevel().getEntitiesOfClass(HarpyEntity.class, bounds);
         near(h, first.size(), 2, "First wave count");
         check(h, first.stream().noneMatch(HarpyEntity::isElite), "First wave elite");
+        first.getFirst().hurtServer(h.getLevel(), player.damageSources().playerAttack(player), 4);
         first.forEach(Entity::discard);
         ParthenonSpawnerBlockEntity.serverTick(h.getLevel(), h.absolutePos(pos), h.getBlockState(pos), spawner);
         h.runAfterDelay(42, () -> {
@@ -1110,8 +1728,53 @@ public final class OlympusGameTests {
             near(h, second.stream().filter(HarpyEntity::isElite).count(), 1, "Second wave elite count");
             second.forEach(Entity::discard);
             h.runAfterDelay(25, () -> {
-                check(h, !h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, bounds, item -> item.getItem().is(OlympusItems.PARTHENON_KEY)).isEmpty(), "Spawner did not reward key");
-                h.succeed();
+                check(h, player.getMainHandItem().is(OlympusItems.PARTHENON_KEY), "First-wave contributor receives key");
+                h.runAfterDelay(80, () -> {
+                    var level = h.getLevel();
+                    var entries = BossReturns.journal(player);
+                    var entry = entries.getCompoundOrEmpty("parthenon/" + home.asLong());
+                    long ready = entry.getLongOr("ready", -1);
+                    check(h, entry.contains("temple") && Math.abs(ready - level.getOverworldClockTime() - 72000L) < 10,
+                            "Parthenon listed for three Overworld days");
+                    check(h, !BossReturns.wavesReady(level, home, "celestial_parthenon"), "No early replay");
+                    var returns = level.getDataStorage().computeIfAbsent(BossReturns.TYPE);
+                    returns.process(level, ready - 1);
+                    check(h, !BossReturns.wavesReady(level, home, "celestial_parthenon"), "Wait through last tick");
+                    returns.process(level, ready);
+                    check(h, BossReturns.wavesReady(level, home, "celestial_parthenon"), "Parthenon recharged");
+                    player.setPos(Vec3.atCenterOf(home.above()));
+                    ParthenonSpawnerBlockEntity.serverTick(level, home, h.getBlockState(pos), spawner);
+                    ParthenonSpawnerBlockEntity.serverTick(level, home, h.getBlockState(pos), spawner);
+                    near(h, level.getEntitiesOfClass(HarpyEntity.class, bounds).size(), 2, "First wave on replay");
+                    // Expired wave cooldown clears on wavesReady() so process() cannot wipe a newly started wave's fighters.
+                    BossReturns.wavesCleared(level, home, "celestial_parthenon", 0L);
+                    check(h, BossReturns.wavesReady(level, home, "celestial_parthenon"), "Expired wave clears immediately on wavesReady");
+                    DungeonLoot.startWaves(level, home, "celestial_parthenon");
+                    var fighterMob = h.spawn(OlympusEntities.HARPY.get(), pos.above());
+                    DungeonLoot.bindWaveMob(level, home, "celestial_parthenon", fighterMob);
+                    fighterMob.hurtServer(level, player.damageSources().playerAttack(player), 4);
+                    fighterMob.discard();
+                    returns.process(level, level.getOverworldClockTime() + BossReturns.PARTHENON_DELAY);
+                    check(h, DungeonLoot.wavesWon(level, home, "celestial_parthenon", List.of()),
+                            "process() must not wipe fighters of newly started wave");
+                    // wavesWon() with no fighters must return false and pop stored firstDrops at pos.above().
+                    DungeonLoot.startWaves(level, home, "celestial_parthenon");
+                    var dropMob = h.spawn(OlympusEntities.CURSED_HOPLITE.get(), pos.above());
+                    DungeonLoot.bindWaveMob(level, home, "celestial_parthenon", dropMob);
+                    var dropItem = new net.minecraft.world.entity.item.ItemEntity(level, home.getX() + 0.5, home.getY() + 1, home.getZ() + 0.5,
+                            new ItemStack(Items.GOLD_INGOT));
+                    DungeonLoot.drops(new net.neoforged.neoforge.event.entity.living.LivingDropsEvent(
+                            dropMob, level.damageSources().generic(), new java.util.ArrayList<>(List.of(dropItem)), false));
+                    dropMob.discard();
+                    var dropArea = new net.minecraft.world.phys.AABB(home.above()).inflate(2);
+                    level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, dropArea).forEach(Entity::discard);
+                    check(h, !DungeonLoot.wavesWon(level, home, "celestial_parthenon", List.of()),
+                            "wavesWon with no fighters returns false");
+                    near(h, level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, dropArea,
+                            item -> item.getItem().is(Items.GOLD_INGOT)).size(), 1,
+                            "Stored firstDrops popped at spawner when no fighters recorded");
+                    h.succeed();
+                });
             });
         });
     }
@@ -1456,9 +2119,13 @@ public final class OlympusGameTests {
                 check(h, adminCommand(player, "quest completeall") == 0, "No repeat rewards");
                 if (god == God.POSEIDON) {
                     check(h, god.relics.size() == 2 && god.trials.get(12).target().equals("shipwreck"), "Poseidon path");
-                    check(h, player.getInventory().getNonEquipmentItems().stream().anyMatch(s -> s.is(Items.HEART_OF_THE_SEA)),
-                            "Missing Poseidon chapter IV reward");
-                    check(h, god.reward(3).equals(Items.HEART_OF_THE_SEA.getDefaultInstance().getHoverName()), "Journal reward");
+                    var trident = player.getInventory().getNonEquipmentItems().stream()
+                            .filter(s -> s.is(Items.TRIDENT)).findFirst().orElseThrow();
+                    var enchantments = h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+                    near(h, EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.UNBREAKING), trident), 3, "Unbreaking III");
+                    near(h, EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.MENDING), trident), 1, "Mending");
+                    near(h, EnchantmentHelper.getItemEnchantmentLevel(enchantments.getOrThrow(Enchantments.RIPTIDE), trident), 3, "Riptide III");
+                    check(h, god.reward(3).equals(Items.TRIDENT.getDefaultInstance().getHoverName()), "Journal reward");
                 }
                 for (var item : god.relics) {
                     var relic = player.getInventory().getNonEquipmentItems().stream()
@@ -1698,6 +2365,21 @@ public final class OlympusGameTests {
         try {
             check(h, data.claim(God.ZEUS, owner.getUUID(), "First"), "First claim");
             check(h, !data.claim(God.ZEUS, other.getUUID(), "Second"), "Seat claimed twice");
+            var toggle = OlympusConfig.INSTANCE.creativeRelics;
+            boolean initialBypass = toggle.get();
+            try {
+                owner.setGameMode(GameType.CREATIVE);
+                toggle.set(false);
+                check(h, !Relics.allowed(owner, new ItemStack(OlympusItems.THUNDERBOLT.get())), "Creative bypass disabled");
+                toggle.set(true);
+                for (God path : God.values()) {
+                    for (var item : path.relics) check(h, Relics.allowed(owner, new ItemStack(item.get())), "Creative relic access");
+                }
+                owner.setGameMode(GameType.SURVIVAL);
+                check(h, !Relics.allowed(owner, new ItemStack(OlympusItems.THUNDERBOLT.get())), "Creative access leaked to survival");
+            } finally {
+                toggle.set(initialBypass);
+            }
             check(h, !data.claim(God.ARES, owner.getUUID(), "First"), "Two gods for one player");
             for (God god : God.values()) check(h, god.trials.size() == 15, "Incomplete path");
             Trials.count(owner, "craft", "minecraft:shield");
@@ -1750,6 +2432,7 @@ public final class OlympusGameTests {
             var army = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class,
                     other.getBoundingBox().inflate(5), z -> z.isBaby() && BidentMinionAbility.isMinion(z));
             near(h, army.size(), OlympusConfig.INSTANCE.hadesArmyCount.get(), "Hades ultimate spawns 20 baby zombies");
+            near(h, AscentView.armyCount(other, data.seat(God.HADES)), army.size(), "Live guard count");
             long expectedExpiry = castTime + OlympusConfig.INSTANCE.hadesArmySeconds.get() * 20L;
             check(h, army.stream().allMatch(z -> z.getPersistentData().getLongOr("olympus:expires", 0L) == expectedExpiry),
                     "Hades baby zombies expire after 20 seconds");
@@ -1759,6 +2442,7 @@ public final class OlympusGameTests {
             }
             check(h, army.stream().allMatch(net.minecraft.world.entity.Entity::isRemoved),
                     "Hades baby zombies despawn on expiry");
+            near(h, AscentView.armyCount(other, data.seat(God.HADES)), 0, "Expired guards excluded");
         } finally {
             data.release(God.ZEUS);
             data.release(God.HADES);
@@ -1769,7 +2453,31 @@ public final class OlympusGameTests {
     private static void networkCodecs(GameTestHelper h) {
         var state = new net.minecraft.nbt.CompoundTag();
         state.putString("god", "ARES");
+        var data = new Pantheon(new net.minecraft.nbt.CompoundTag());
+        data.claim(God.ARES, java.util.UUID.randomUUID(), "OfflinePlayer");
+        data.seat(God.ARES).putInt("step", 15);
+        data.seat(God.ARES).putString("seal0", "private");
+        var roster = AscentView.roster(data, h.getLevel().getServer().getPlayerList());
+        var entry = roster.getCompoundOrEmpty("ares");
+        check(h, !roster.contains("zeus") && entry.getStringOr("name", "").equals("OfflinePlayer")
+                && !entry.getBooleanOr("online", true) && entry.getIntOr("step", 0) == 15
+                && !entry.contains("owner") && !entry.contains("seal0"), "Journal exposes only public seat details");
+        state.put("roster", roster);
         roundTrip(h, AscentView.CODEC, new AscentView(state));
+        for (var kind : DamageNumberPayload.Kind.values()) {
+            roundTrip(h, DamageNumberPayload.CODEC, new DamageNumberPayload(4.5f, true, kind));
+        }
+        var invalidKindBuf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),
+                h.getLevel().registryAccess(), net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE);
+        try {
+            invalidKindBuf.writeFloat(3.5f);
+            invalidKindBuf.writeBoolean(true);
+            invalidKindBuf.writeVarInt(99);
+            var decoded = DamageNumberPayload.CODEC.decode(invalidKindBuf);
+            check(h, decoded.kind() == DamageNumberPayload.Kind.NORMAL, "Out-of-range DamageNumberPayload ordinal falls back to NORMAL");
+        } finally {
+            invalidKindBuf.release();
+        }
         roundTrip(h, dev.xylonity.olympus.network.payload.TsunamiPayload.CODEC,
                 new dev.xylonity.olympus.network.payload.TsunamiPayload(Vec3.ZERO, Vec3.Z_AXIS, 14));
         roundTrip(h, dev.xylonity.olympus.network.payload.CameraShakePayload.STREAM_CODEC, new dev.xylonity.olympus.network.payload.CameraShakePayload(new Vec3(1.5, -2, 3.25), 36, 1.5F, 35));

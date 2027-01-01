@@ -10,7 +10,7 @@ import net.minecraft.core.Position;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
@@ -58,7 +58,7 @@ public final class ThunderboltItem extends TridentItem {
         // Only the discharge flies. The sealed relic stays with Zeus even if the chunk unloads.
         var shot = Projectile.spawnProjectileFromRotation(ThunderboltEntity::new, server, stack.copyWithCount(1),
                 player, 0, PROJECTILE_SHOOT_POWER, 0);
-        server.playSound(null, shot, SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 1, 1.15F);
+        server.playSound(null, shot, OlympusSounds.THROW.get(), SoundSource.PLAYERS, 1, 1.15F);
         player.awardStat(Stats.ITEM_USED.get(this));
         player.getCooldowns().addCooldown(stack, OlympusConfig.INSTANCE.thunderboltCooldown.get() * 20);
         return true;
@@ -73,6 +73,7 @@ public final class ThunderboltItem extends TridentItem {
                 OlympusTooltip.ability(2,
                         OlympusTooltip.property("charge", OlympusTooltip.seconds(THROW_THRESHOLD_TIME / 20.0)),
                         OlympusTooltip.property("damage", OlympusTooltip.number(config.thunderboltDamage.get())),
+                        OlympusTooltip.property("pvp_damage", OlympusTooltip.number(config.thunderboltPlayerDamage.get())),
                         OlympusTooltip.property("range", OlympusTooltip.number(config.relicRange.get())),
                         OlympusTooltip.property("cooldown", OlympusTooltip.seconds(config.thunderboltCooldown.get()))));
     }

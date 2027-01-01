@@ -5,6 +5,8 @@ import dev.xylonity.olympus.common.item.HermesSandalsItem;
 import dev.xylonity.olympus.common.item.AresHelmetItem;
 import dev.xylonity.olympus.common.item.PoseidonCrownItem;
 import dev.xylonity.olympus.network.payload.CameraShakePayload;
+import dev.xylonity.olympus.network.payload.DamageNumberPayload;
+import dev.xylonity.olympus.network.payload.ChestLocksPayload;
 import dev.xylonity.olympus.network.payload.TsunamiPayload;
 import dev.xylonity.olympus.network.payload.HermesJumpPayload;
 import dev.xylonity.olympus.network.payload.LightningBoltPayload;
@@ -17,7 +19,9 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class OlympusNetwork {
 
     public static void registerPayloads(final RegisterPayloadHandlersEvent event) {
-        event.registrar("3")
+        event.registrar("6")
+                .playToClient(ChestLocksPayload.TYPE, ChestLocksPayload.CODEC)
+                .playToClient(DamageNumberPayload.TYPE, DamageNumberPayload.CODEC)
                 .playToClient(TsunamiPayload.TYPE, TsunamiPayload.CODEC)
                 .playToClient(AscentView.TYPE, AscentView.CODEC)
                 .playToClient(CameraShakePayload.TYPE, CameraShakePayload.STREAM_CODEC)

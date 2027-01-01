@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -32,9 +32,10 @@ public final class Trials {
         if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer || !player.isAlive()) return;
         var data = Pantheon.of(player);
         God god = data.god(player.getUUID());
+        if (player.tickCount % 10 == 0) AscentView.sync(player, data, god);
         if (god != God.ARES) Powers.clearRage(player);
         if (god == null) {
-            if (!data.full() && (player.tickCount == 10 || player.tickCount % 60 == 0)) AscentCommands.open(player);
+            if (!Relics.creativeAccess(player) && !data.full() && (player.tickCount == 10 || player.tickCount % 60 == 0)) AscentCommands.open(player);
             return;
         }
         var seat = data.seat(god);
@@ -65,13 +66,31 @@ public final class Trials {
     }
 
     @SubscribeEvent
+    public static void dimensionChanged(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            player.removeData(dev.xylonity.olympus.registry.OlympusAttachments.ASCENT_STATUS);
+        }
+    }
+
+    @SubscribeEvent
+    public static void name(PlayerEvent.NameFormat event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var data = Pantheon.of(player);
+        var god = data.god(player.getUUID());
+        if (god != null && !data.seat(god).getBooleanOr("hidden", false)) {
+            event.setDisplayname(event.getDisplayname().copy().withColor(god.color()));
+        }
+    }
+
+    @SubscribeEvent
     public static void title(PlayerEvent.TabListNameFormat event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var data = Pantheon.of(player);
         var god = data.god(player.getUUID());
-        if (god != null && Pantheon.step(data.seat(god)) == 15 && !data.seat(god).getBooleanOr("hidden", false)) {
-            event.setDisplayName(god.label().copy().withStyle(net.minecraft.ChatFormatting.GOLD)
-                    .append(Component.literal(" · " + player.getPlainTextName()).withStyle(net.minecraft.ChatFormatting.WHITE)));
+        if (god != null && !data.seat(god).getBooleanOr("hidden", false)) {
+            var name = Component.literal(player.getPlainTextName());
+            if (Pantheon.step(data.seat(god)) == 15) name = god.label().copy().append(" · ").append(name);
+            event.setDisplayName(name.withColor(god.color()));
         }
     }
 
@@ -176,8 +195,12 @@ public final class Trials {
         if (!bulk) level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6F, 1);
         if (step % 3 == 0) {
             if (god == God.POSEIDON && step == 12) {
-                var heart = new ItemStack(Items.HEART_OF_THE_SEA);
-                if (!player.addItem(heart)) player.spawnAtLocation(level, heart);
+                var trident = god.rewardStack(3);
+                var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+                trident.enchant(enchantments.getOrThrow(Enchantments.UNBREAKING), 3);
+                trident.enchant(enchantments.getOrThrow(Enchantments.MENDING), 1);
+                trident.enchant(enchantments.getOrThrow(Enchantments.RIPTIDE), 3);
+                if (!player.addItem(trident)) player.spawnAtLocation(level, trident);
             } else if (step >= 6 && step <= 12) {
                 Relics.issue(player, god, step / 3 - 2);
             }

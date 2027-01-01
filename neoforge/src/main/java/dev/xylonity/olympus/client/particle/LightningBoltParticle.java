@@ -1,5 +1,6 @@
 package dev.xylonity.olympus.client.particle;
 
+import dev.xylonity.olympus.client.ClientPreferences;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Camera;
@@ -84,7 +85,7 @@ public final class LightningBoltParticle extends Particle {
             return;
         }
 
-        if ((age & 1) == 0) {
+        if (!ClientPreferences.reducedLightning() && (age & 1) == 0) {
             updateOffsets(age / 2, false);
             path = buildPath();
         }
@@ -97,7 +98,8 @@ public final class LightningBoltParticle extends Particle {
     }
 
     public @Nullable RenderSnapshot extractSnapshot(final Camera camera, final float partialTick) {
-        if (!localStrike && (age & 1) != 0) {
+        boolean reduced = ClientPreferences.reducedLightning();
+        if (!reduced && !localStrike && (age & 1) != 0) {
             return null;
         }
 
@@ -107,7 +109,7 @@ public final class LightningBoltParticle extends Particle {
         final float alpha = 1.0F - life * life;
         final Vec3 cameraPos = camera.position();
         final List<Vec3> cameraPath = path.stream().map(point -> point.subtract(cameraPos)).toList();
-        return new RenderSnapshot(cameraPath, width, alpha);
+        return new RenderSnapshot(cameraPath, reduced ? width * 0.55f : width, reduced ? alpha * 0.3f : alpha);
     }
 
     private void initializeKnots() {

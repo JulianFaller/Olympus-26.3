@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.common.item;
 
-import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.common.util.OlympusTooltip;
 import dev.xylonity.olympus.network.payload.CameraShakePayload;
@@ -22,6 +23,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Item;
@@ -56,12 +58,17 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
     @Override
     public void appendHoverText(final ItemStack stack, final TooltipContext context, final TooltipDisplay display, final Consumer<Component> tooltip, final TooltipFlag flag) {
         super.appendHoverText(stack, context, display, tooltip, flag);
+        var config = OlympusConfig.INSTANCE;
+        double low = config.bracersPlayerMinStun.get();
+        double high = config.bracersPlayerMaxStun.get();
         final double minimumStun = OlympusConfig.INSTANCE.zeusBracersMinimumStunSeconds.get();
         final double maximumStun = OlympusConfig.INSTANCE.zeusBracersMaximumStunSeconds.get();
         final String stunDuration = OlympusTooltip.number(Math.min(minimumStun, maximumStun)) + "–" + OlympusTooltip.seconds(Math.max(minimumStun, maximumStun));
         OlympusTooltip.append(tooltip, "bracers_of_zeus", 0xF2D35E,
                 OlympusTooltip.ability(1,
                         OlympusTooltip.property("damage", OlympusTooltip.number(OlympusConfig.INSTANCE.zeusBracersDamage.get())),
+                        OlympusTooltip.property("pvp_damage", OlympusTooltip.number(config.bracersPlayerDamage.get())),
+                        OlympusTooltip.property("pvp_stun", OlympusTooltip.number(Math.min(low, high)) + "–" + OlympusTooltip.seconds(Math.max(low, high))),
                         OlympusTooltip.property("chain_targets", Integer.toString(OlympusConfig.INSTANCE.zeusBracersChainJumps.get())),
                         OlympusTooltip.property("chain_range", OlympusTooltip.number(OlympusConfig.INSTANCE.zeusBracersChainRange.get())),
                         OlympusTooltip.property("stun_duration", stunDuration),
@@ -71,10 +78,10 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
     }
 
     /// Applies the special effect of the bracers (thunder damage)
-    public static void tryActivateAbility(Mob firstTarget, ServerPlayer player, DamageSource triggeringSource, float healthDamage) {
-        // Only applied by the bracers damage type
+    public static void tryActivateAbility(LivingEntity firstTarget, ServerPlayer player, DamageSource triggeringSource, float healthDamage) {
+        // Lightning damage also fires the damage event. Never trigger another chain from it.
         if (!(firstTarget.level() instanceof ServerLevel level) || triggeringSource.is(OlympusDamageTypes.LIGHTNING) || healthDamage <= 0
-                || BidentMinionAbility.isAlliedEntity(player, firstTarget)) {
+                || !canStrike(player, firstTarget)) {
             return;
         }
 
@@ -94,7 +101,6 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
         }
 
         // Damage accumulators
-        final float lightningDamage = OlympusConfig.INSTANCE.zeusBracersDamage.get().floatValue();
         final DamageSource damageSource = level.damageSources().source(OlympusDamageTypes.LIGHTNING, player);
         final Set<Integer> struckEntities = new HashSet<>();
         struckEntities.add(firstTarget.getId());
@@ -102,13 +108,13 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
         // First lightning bolt from the sky to the hit entity
         final Vec3 ground = firstTarget.position();
         final Vec3 sky = new Vec3(firstTarget.getX(), level.getMaxY() + 8, firstTarget.getZ());
-        strike(level, player, firstTarget, sky, ground, lightningDamage, damageSource, true);
+        strike(level, player, firstTarget, sky, ground, 1.0F, damageSource, true);
 
         // For each entity nearby, in chain (normal iterator)
-        Mob current = firstTarget;
+        LivingEntity current = firstTarget;
         final int chainJumps = OlympusConfig.INSTANCE.zeusBracersChainJumps.get();
         for (int jump = 0; jump < chainJumps; jump++) {
-            final Mob next = findNextTarget(level, player, current, struckEntities);
+            final LivingEntity next = findNextTarget(level, player, current, struckEntities);
             if (next == null) {
                 break;
             }
@@ -117,25 +123,34 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
             struckEntities.add(next.getId());
             // Lightning bolt
             final float chainDamageMultiplier = OlympusConfig.INSTANCE.zeusBracersChainDamageMultiplier.get().floatValue();
-            strike(level, player, next, midpoint(current), midpoint(next), lightningDamage * chainDamageMultiplier, damageSource, false);
+            strike(level, player, next, midpoint(current), midpoint(next), chainDamageMultiplier, damageSource, false);
             current = next;
         }
 
     }
 
-    private static Mob findNextTarget(ServerLevel level, ServerPlayer player, Mob origin, Set<Integer> struckEntities) {
-        return level.getEntitiesOfClass(Mob.class, origin.getBoundingBox().inflate(OlympusConfig.INSTANCE.zeusBracersChainRange.get()),
-                        mob -> mob instanceof Enemy
-                                && mob.isAlive()
-                                && !struckEntities.contains(mob.getId())
-                                && !BidentMinionAbility.isAlliedEntity(player, mob)
+    private static boolean canStrike(ServerPlayer player, LivingEntity target) {
+        if (target instanceof ServerPlayer opponent) {
+            if (opponent.isCreative() || opponent.isSpectator() || !opponent.canHarmPlayer(player)) return false;
+        } else if (!(target instanceof Mob)) {
+            return false;
+        }
+        return AbilityTargets.allowed(player, target, OlympusConfig.INSTANCE.bracersFriendlyFire);
+    }
+
+    private static LivingEntity findNextTarget(ServerLevel level, ServerPlayer player, LivingEntity origin, Set<Integer> struckEntities) {
+        return level.getEntitiesOfClass(LivingEntity.class, origin.getBoundingBox().inflate(OlympusConfig.INSTANCE.zeusBracersChainRange.get()),
+                        target -> (target instanceof Enemy || target instanceof ServerPlayer)
+                                && target.isAlive()
+                                && !struckEntities.contains(target.getId())
+                                && canStrike(player, target)
                 )
                 .stream()
                 .min(Comparator.comparingDouble(origin::distanceToSqr))
                 .orElse(null);
     }
 
-    private static void strike(ServerLevel level, ServerPlayer player, Mob target, Vec3 start, Vec3 end, float damage, DamageSource damageSource, boolean skyStrike) {
+    private static void strike(ServerLevel level, ServerPlayer player, LivingEntity target, Vec3 start, Vec3 end, float multiplier, DamageSource damageSource, boolean skyStrike) {
         // Lightning bolt particle and sound
         PacketDistributor.sendToPlayersNear(level, null, end.x, end.y, end.z, 128, new LightningBoltPayload(start, end, skyStrike));
         level.playSound(null, end.x, end.y, end.z, OlympusSounds.ZEUS_BRACERS_LIGHTNING_STRIKE.get(), SoundSource.PLAYERS, skyStrike ? 2.5F : 0.8F, 0.9F + level.getRandom().nextFloat() * 0.2F);
@@ -150,9 +165,12 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
 
         // Applying the actual damage and status effect
         if (target.isAlive()) {
-            target.hurtServer(level, damageSource, damage);
-            final int configuredMin = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.zeusBracersMinimumStunSeconds.get());
-            final int configuredMax = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.zeusBracersMaximumStunSeconds.get());
+            var config = OlympusConfig.INSTANCE;
+            boolean pvp = target instanceof ServerPlayer;
+            float damage = (pvp ? config.bracersPlayerDamage : config.zeusBracersDamage).get().floatValue() * multiplier;
+            if (damage > 0 && !target.hurtServer(level, damageSource, damage) && pvp) return;
+            final int configuredMin = OlympusConfig.secondsToTicks((pvp ? config.bracersPlayerMinStun : config.zeusBracersMinimumStunSeconds).get());
+            final int configuredMax = OlympusConfig.secondsToTicks((pvp ? config.bracersPlayerMaxStun : config.zeusBracersMaximumStunSeconds).get());
             final int minStunTicks = Math.min(configuredMin, configuredMax);
             final int maxStunTicks = Math.max(configuredMin, configuredMax);
             final int stunTicks = minStunTicks == maxStunTicks ? minStunTicks : player.getRandom().nextInt(minStunTicks, maxStunTicks);
@@ -163,7 +181,7 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
 
     }
 
-    private static void spawnLightningSparks(final ServerLevel level, final Mob target) {
+    private static void spawnLightningSparks(final ServerLevel level, final LivingEntity target) {
         final RandomSource random = level.getRandom();
         final int count = 5 + random.nextInt(6);
         final double horizontalRadius = target.getBbWidth() * 0.5D + 0.25D;
@@ -178,7 +196,7 @@ public class BracersOfZeusItem extends Item implements ICurioItem {
 
     }
 
-    private static Vec3 midpoint(final Mob entity) {
+    private static Vec3 midpoint(final LivingEntity entity) {
         return entity.position().add(0, entity.getBbHeight() * 0.5, 0);
     }
 

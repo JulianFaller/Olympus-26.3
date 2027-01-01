@@ -10,6 +10,29 @@ public final class OlympusSounds {
 
     public static final DeferredRegister<SoundEvent> SOUND_EVENTS = DeferredRegister.create(Registries.SOUND_EVENT, Olympus.MOD_ID);
 
+    // Distinct event IDs let each client adjust these uses of vanilla sounds independently.
+    private static DeferredHolder<SoundEvent, SoundEvent> alias(String name) {
+        return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(Olympus.of(name)));
+    }
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_HEAT = alias("warning_heat");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_RAY = alias("warning_ray");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_ATTACK = alias("warning_attack");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_FIRE = alias("warning_fire");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_CLOCK = alias("warning_clock");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SHIELD = alias("shield");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SANDALS = alias("sandals");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MEDUSA = alias("medusa");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THUNDER = alias("thunder");
+    public static final DeferredHolder<SoundEvent, SoundEvent> HORN = alias("horn");
+    public static final DeferredHolder<SoundEvent, SoundEvent> CHARGE = alias("charge");
+    public static final DeferredHolder<SoundEvent, SoundEvent> THROW = alias("throw");
+    public static final DeferredHolder<SoundEvent, SoundEvent> WAVE = alias("wave");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SPLASH = alias("splash");
+    public static final DeferredHolder<SoundEvent, SoundEvent> RETURN = alias("return");
+    public static final DeferredHolder<SoundEvent, SoundEvent> IMPACT = alias("impact");
+    public static final DeferredHolder<SoundEvent, SoundEvent> GEYSER = alias("geyser");
+
     public static final DeferredHolder<SoundEvent, SoundEvent> ZEUS_BRACERS_LIGHTNING_STRIKE = SOUND_EVENTS.register("zeus_bracers_lightning_strike", () -> SoundEvent.createVariableRangeEvent(Olympus.of("zeus_bracers_lightning_strike")));
     public static final DeferredHolder<SoundEvent, SoundEvent> POSEIDONS_TRIDENT_HIT = SOUND_EVENTS.register("poseidons_trident_hit", () -> SoundEvent.createVariableRangeEvent(Olympus.of("poseidons_trident_hit")));
     public static final DeferredHolder<SoundEvent, SoundEvent> ARES_SPEAR_LANDING = SOUND_EVENTS.register("ares_spear_landing", () -> SoundEvent.createVariableRangeEvent(Olympus.of("ares_spear_landing")));

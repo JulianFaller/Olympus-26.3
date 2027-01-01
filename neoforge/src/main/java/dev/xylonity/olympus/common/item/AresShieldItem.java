@@ -5,7 +5,7 @@ import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusItems;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -61,9 +61,10 @@ public final class AresShieldItem extends ShieldItem {
             return false;
         }
 
+        dev.xylonity.olympus.common.event.OlympusServerEvents.warnDurability(player, shield, shield.getMaxDamage() - 1);
         shield.setDamageValue(shield.getMaxDamage() - 1);
         player.setHealth(Math.min(player.getMaxHealth(), OlympusConfig.INSTANCE.aresShieldTotemHealth.get().floatValue()));
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0F, 1.0F);
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), OlympusSounds.SHIELD.get(), SoundSource.PLAYERS, 1.0F, 1.0F);
         return true;
     }
 

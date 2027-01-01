@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.item;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.common.effect.PetrifiedEffect;
 import dev.xylonity.olympus.common.entity.MedusaEntity;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
@@ -8,7 +10,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -76,15 +78,20 @@ public final class MedusaHeadItem extends Item {
             caster.sendOverlayMessage(Component.translatable("olympus.medusa.miss", range));
         } else {
             caster.sendOverlayMessage(Component.translatable("olympus.medusa.hit", hits));
-            server.playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_BREAK, SoundSource.PLAYERS, 1, 0.6F);
+            server.playSound(null, player.blockPosition(), OlympusSounds.MEDUSA.get(), SoundSource.PLAYERS, 1, 0.6F);
             player.getCooldowns().addCooldown(stack, config.headCooldownSeconds.get() * 20);
         }
         return InteractionResult.SUCCESS;
     }
 
     public static boolean canPetrify(Player player, Mob mob) {
+        return canPetrify(player, mob, false);
+    }
+
+    public static boolean canPetrify(Player player, Mob mob, boolean aegis) {
+        var config = OlympusConfig.INSTANCE;
         return mob instanceof Enemy && !(mob instanceof MedusaEntity) && mob.isAlive()
-                && !player.isAlliedTo(mob) && !BidentMinionAbility.isMinion(mob);
+                && AbilityTargets.allowed(player, mob, aegis ? config.aegisFriendlyFire : config.medusaHeadFriendlyFire) && !BidentMinionAbility.isMinion(mob);
     }
 
     private static boolean visible(ServerLevel level, Player player, Vec3 eye, Vec3 look, Vec3 point, int range) {

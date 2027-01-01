@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.entity;
 
+import dev.xylonity.olympus.common.event.BossHealth;
+
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -125,7 +127,7 @@ public final class MinotaurEntity extends Monster implements GeoEntity {
     public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel level)) return;
-        bar.setProgress(getHealth() / getMaxHealth());
+        BossHealth.update(bar, this, "2");
         if (tickCount % 10 == 0) {
             for (ServerPlayer player : List.copyOf(bar.getPlayers())) {
                 if (player.isRemoved() || player.level() != level || !isAlive() || isNoAi() || distanceToSqr(player) >= 900) {

@@ -2,6 +2,7 @@ package dev.xylonity.olympus.common.ascent;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.event.DungeonReset;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.nbt.CompoundTag;
@@ -20,15 +21,18 @@ public final class AscentCommands {
     static int open(ServerPlayer player) {
         var data = Pantheon.of(player);
         var state = new CompoundTag();
-        for (God god : God.values()) state.putString(god.id(), data.seat(god).getStringOr("name", ""));
+        state.put("returns", dev.xylonity.olympus.common.event.BossReturns.journal(player));
+        state.put("roster", AscentView.roster(data, player.level().getServer().getPlayerList()));
         var god = data.god(player.getUUID());
         state.putBoolean("full", data.full());
+        state.putBoolean("optional", Relics.creativeAccess(player));
         if (god != null) {
             var seat = data.seat(god);
             state.putString("god", god.name());
             int step = Pantheon.step(seat);
             state.putInt("step", step);
             if (step < 15 && god.trials.get(step).total() > 1) state.putInt("progress", seat.getIntOr("progress", 0));
+            state.putBoolean("tracker", seat.getBooleanOr("tracker", true));
             state.putBoolean("hidden", seat.getBooleanOr("hidden", false));
             state.putLong("kronosDays", Kronos.remainingDays(player.level()));
         }
@@ -43,9 +47,11 @@ public final class AscentCommands {
             if (source.getEntity() == player) open(player);
             return 0;
         }
+        player.refreshDisplayName();
+        player.refreshTabListName();
         open(player);
         for (var online : player.level().getServer().getPlayerList().getPlayers()) {
-            if (Pantheon.of(online).god(online.getUUID()) == null) open(online);
+            if (!Relics.creativeAccess(online) && Pantheon.of(online).god(online.getUUID()) == null) open(online);
         }
         return 1;
     }
@@ -78,6 +84,7 @@ public final class AscentCommands {
                 for (var player : server.getPlayerList().getPlayers()) {
                     if (data.god(player.getUUID()) != god) continue;
                     data.release(god);
+                    player.refreshDisplayName();
                     player.refreshTabListName();
                     return open(player);
                 }
@@ -97,6 +104,7 @@ public final class AscentCommands {
             var god = data.god(player.getUUID());
             if (god == null) return 0;
             data.release(god);
+            player.refreshDisplayName();
             player.refreshTabListName();
             return open(player);
         })));
@@ -109,6 +117,7 @@ public final class AscentCommands {
                 if (god == null) return 0;
                 if (action.equals("reset")) {
                     data.reset(god);
+                    player.refreshDisplayName();
                     player.refreshTabListName();
                 }
                 else Trials.advance(player, true);
@@ -120,6 +129,10 @@ public final class AscentCommands {
                 .then(argument("players", EntityArgument.players())
                         .executes(c -> completeAll(c.getSource(), EntityArgument.getPlayers(c, "players")))));
         root.then(admin).then(quest).then(choose);
+        root.then(literal("dungeon").requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                .then(literal("reset").executes(c -> DungeonReset.preview(c.getSource()))
+                        .then(literal("confirm").executes(c -> DungeonReset.confirm(c.getSource())))
+                        .then(literal("cancel").executes(c -> DungeonReset.cancel(c.getSource())))));
         root.then(literal("offer").then(argument("step", IntegerArgumentType.integer(0, 14)).executes(c -> {
             var player = c.getSource().getPlayerOrException();
             Trials.offer(player, IntegerArgumentType.getInteger(c, "step"));
@@ -137,7 +150,9 @@ public final class AscentCommands {
                 player.sendSystemMessage(Component.translatable("ascent.recall_limit", god.relics.size()));
                 return 0;
             }
-            return Relics.recall(player, god, index);
+            int result = Relics.recall(player, god, index);
+            if (result == 1) player.sendSystemMessage(Component.translatable("ascent.recalled", god.reward(index + 1)));
+            return result;
         })));
         root.then(literal("kronos")
                 .then(literal("summon").requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
@@ -146,13 +161,18 @@ public final class AscentCommands {
                                 .executes(c -> Kronos.summonDirect(c.getSource(), EntityArgument.getPlayer(c, "player")))))
                 .executes(c -> Kronos.summon(c.getSource().getPlayerOrException(), false))
                 .then(literal("confirm").executes(c -> Kronos.summon(c.getSource().getPlayerOrException(), true))));
-        for (String action : new String[]{"gift", "ultimate", "aura"}) {
+        for (String action : new String[]{"gift", "ultimate", "aura", "tracker"}) {
             root.then(literal(action).executes(c -> {
                 var player = c.getSource().getPlayerOrException();
                 var data = Pantheon.of(player);
                 var god = data.god(player.getUUID());
                 if (god == null || !player.isAlive() || player.isSpectator()) return 0;
                 var seat = data.seat(god);
+                if (action.equals("tracker")) {
+                    seat.putBoolean("tracker", !seat.getBooleanOr("tracker", true));
+                    data.setDirty();
+                    return open(player);
+                }
                 if (action.equals("aura")) {
                     seat.putBoolean("hidden", !seat.getBooleanOr("hidden", false));
                     data.setDirty();

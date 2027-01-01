@@ -1,10 +1,20 @@
 package dev.xylonity.olympus.test;
 
 import com.google.gson.GsonBuilder;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.ascent.God;
+import dev.xylonity.olympus.common.block.LockedChestBlock;
+import dev.xylonity.olympus.common.event.DungeonLoot;
+import dev.xylonity.olympus.common.event.PersonalChest;
 import dev.xylonity.olympus.common.ascent.Pantheon;
+import dev.xylonity.olympus.client.AscentHud;
+import dev.xylonity.olympus.client.ClientPreferences;
+import dev.xylonity.olympus.client.FlightControl;
+import dev.xylonity.olympus.network.payload.DamageNumberPayload;
+import dev.xylonity.olympus.registry.OlympusSounds;
+import net.minecraft.world.entity.player.Input;
 import dev.xylonity.olympus.client.OlympusClientEvents;
 import dev.xylonity.olympus.client.item.model.IcarusWingsModel;
 import dev.xylonity.olympus.client.util.IcarusFlight;
@@ -12,6 +22,9 @@ import dev.xylonity.olympus.network.payload.*;
 import dev.xylonity.olympus.registry.*;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
@@ -53,11 +66,21 @@ public final class OlympusClientTests {
     private static final List<String> CHECKS = new ArrayList<>();
     private static int ticks;
     private static volatile int titanId;
+    private static volatile BlockPos treasure;
     private static int worldTicks;
     private static volatile int headTargetId;
     private static volatile int nearStormTarget;
     private static volatile int farStormTarget;
     private static int frames;
+    private static int readyChimes;
+    private static net.minecraft.nbt.CompoundTag savedHud;
+
+    @SubscribeEvent
+    public static void sound(net.neoforged.neoforge.client.event.sound.PlaySoundEvent event) {
+        if (Boolean.getBoolean("olympus.clientTest") && event.getOriginalSound().getIdentifier()
+                .equals(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_CHIME.value().location())) readyChimes++;
+    }
+
     private static int itemIndex;
     private static boolean finished;
     private static volatile boolean sceneReady;
@@ -114,11 +137,30 @@ public final class OlympusClientTests {
             pressJournalButton(client, "ascent.guide");
             client.gui.screen().onClose();
             check(!client.gui.screen().shouldCloseOnEsc(), "Ability preview preserves mandatory choice");
+            pressJournalButton(client, "ascent.roster");
+            check(client.gui.screen().shouldCloseOnEsc(), "Roster can be closed before choosing");
+            pressJournalButton(client, "olympus.arena.title");
+            client.gui.screen().onClose();
+            client.gui.screen().onClose();
+            check(!client.gui.screen().shouldCloseOnEsc(), "Roster preserves mandatory choice");
             client.player.connection.sendCommand("olympus choose hades");
         }
         if (worldTicks == 110) {
             for (var option : dev.xylonity.olympus.common.ascent.God.values()) {
+                for (var relic : option.relics) {
+                    var stats = dev.xylonity.olympus.client.SetTooltip.stats(relic.get().getDefaultInstance());
+                    check(stats != null && !stats.getString().contains("olympus.set.") && !stats.getString().contains("%s"),
+                            "Relic comparison " + relic.get());
+                }
+                for (var trial : option.trials) {
+                    var hint = dev.xylonity.olympus.client.AscentScreen.trialHint(trial).getString();
+                    check(!hint.isBlank() && !hint.contains("ascent.hint."), "Quest hint " + option + " " + trial.target());
+                }
                 for (int chapter = 0; chapter < 5; chapter++) {
+                    var reward = option.rewardStack(chapter);
+                    check(reward.isEmpty() == (chapter == 0 || chapter == 4)
+                            && (reward.isEmpty() || reward.getHoverName().equals(option.reward(chapter))),
+                            "Quest preview " + option + " " + chapter);
                     var text = dev.xylonity.olympus.client.AscentScreen.guideDescription(option, chapter);
                     int lines = client.font.split(text, 254).size();
                     check(!text.getString().contains("ascent.guide.") && !text.getString().contains("%s")
@@ -141,6 +183,7 @@ public final class OlympusClientTests {
             client.gui.screen().onClose();
             client.getSingleplayerServer().execute(() -> {
                 var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                player.getPersistentData().putInt("olympus:icarus_heat", 210);
                 for (int i = 0; i < 9; i++) dev.xylonity.olympus.common.ascent.Trials.advance(player, true);
                 for (var stack : player.getInventory().getNonEquipmentItems()) {
                     if (stack.is(OlympusItems.HELMET_OF_HADES.get()) && dev.xylonity.olympus.common.ascent.Relics.allowed(player, stack)) {
@@ -151,6 +194,60 @@ public final class OlympusClientTests {
                     }
                 }
             });
+        }
+        if (worldTicks == 145) {
+            var setTips = new java.util.ArrayList<net.minecraft.network.chat.Component>();
+            dev.xylonity.olympus.client.SetTooltip.append(client.player, new ItemStack(OlympusItems.HADES_BIDENT.get()), setTips);
+            check(setTips.isEmpty(), "Hide set details without Shift");
+            dev.xylonity.olympus.client.SetTooltip.appendDetails(client.player, new ItemStack(OlympusItems.ICARUS_WINGS.get()), setTips);
+            check(setTips.size() == 2 && setTips.getFirst().equals(net.minecraft.network.chat.Component
+                    .translatable("olympus.set.active").withStyle(net.minecraft.ChatFormatting.GREEN)), "Hermes flight set active");
+            setTips.clear();
+            dev.xylonity.olympus.client.SetTooltip.appendDetails(client.player, new ItemStack(OlympusItems.ARES_HELMET.get()), setTips);
+            check(setTips.stream().anyMatch(line -> line.getString().contains(OlympusItems.ARES_SHIELD.get()
+                    .getDefaultInstance().getHoverName().getString())), "Incomplete Ares set names missing shield");
+            var hud = client.player.getData(OlympusAttachments.ASCENT_STATUS);
+            check(hud.getIntOr("step", 0) == 9 && hud.getBooleanOr("tracker", false), "HUD received Hades progress");
+            check(hud.getStringOr("id_hades", "").equals(client.player.getStringUUID()), "Hades name color synced");
+            check(dev.xylonity.olympus.common.event.ArtifactSets.heat(client.player.getItemBySlot(
+                    net.minecraft.world.entity.EquipmentSlot.CHEST)) > 0, "Heat reached the client on the wing stack");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "quest-hud.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            client.player.connection.sendCommand("olympus");
+        }
+        if (worldTicks == 153) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "quest-bident.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, "ascent.offer");
+            check(client.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen, "Offering requires confirmation");
+        }
+        if (worldTicks == 156) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "offering.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, net.minecraft.network.chat.CommonComponents.GUI_NO);
+            pressJournalButton(client, net.minecraft.network.chat.Component.literal("III"));
+            pressJournalButton(client, "ascent.roster");
+        }
+        if (worldTicks == 159) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "gods.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, "gui.back");
+            pressJournalButton(client, "ascent.open_only");
+        }
+        if (worldTicks == 162) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "quest-filter.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, "ascent.show_all");
+        }
+        if (worldTicks == 165) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "quest-journal.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, "ascent.recall");
+            check(client.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen, "Recall asks for confirmation");
+            client.player.connection.sendCommand("olympus tracker");
+        }
+        if (worldTicks == 172) {
+            pressJournalButton(client, "ascent.tracker.off");
         }
         if (worldTicks == 150) {
             var area = client.player.getBoundingBox().inflate(16);
@@ -164,7 +261,7 @@ public final class OlympusClientTests {
             check(!client.level.getEntitiesOfClass(dev.xylonity.olympus.common.entity.GorgonSnakeEntity.class, area).isEmpty(),
                     "Gorgon snake reached the client");
         }
-        if (worldTicks == 170) {
+        if (worldTicks == 178) {
             client.getSingleplayerServer().execute(() -> {
                 var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
                 var warning = new net.minecraft.nbt.CompoundTag();
@@ -206,6 +303,182 @@ public final class OlympusClientTests {
                     "Icarus wings synchronized for third-person rendering");
             client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
         }
+        if (worldTicks == 285) {
+            var key = java.util.Arrays.stream(client.options.keyMappings)
+                    .filter(k -> k.getName().equals("key.olympus.hud_editor")).findFirst().orElseThrow();
+            net.minecraft.client.KeyMapping.click(key.getKey());
+        }
+        if (worldTicks == 290) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "flight-preview.png",
+                    client.gameRenderer.mainRenderTarget(), 1, ignored -> {});
+            var editor = client.gui.screen();
+            check(editor instanceof dev.xylonity.olympus.client.HudEditorScreen, "Right Shift opens the HUD editor");
+            var daily = net.minecraft.network.chat.Component.translatable("olympus.hud.profile.daily");
+            if (editor.children().stream().anyMatch(child -> child instanceof net.minecraft.client.gui.components.Button b
+                    && b.active && b.getMessage().equals(daily))) {
+                pressJournalButton(client, daily);
+            }
+            pressJournalButton(client, "olympus.hud.reset");
+            var left = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+            double x = editor.width / 2.0, y = editor.height - 96;
+            check(editor.mouseClicked(new MouseButtonEvent(x, y, left), false), "Select heat preview");
+            check(editor.mouseDragged(new MouseButtonEvent(72, 92, left), 72 - x, 92 - y), "Drag heat preview");
+            editor.mouseReleased(new MouseButtonEvent(72, 92, left));
+            check(editor.mouseScrolled(100, 92, 0, 1), "Resize heat preview");
+        }
+        if (worldTicks == 293) {
+            var state = new net.minecraft.nbt.CompoundTag();
+            state.putInt("step", 15);
+            check(!AscentHud.active(state, 100, false), "Dynamic HUD hidden at rest");
+            state.putBoolean("combat", true);
+            check(AscentHud.active(state, 100, false), "Combat activates dynamic HUD");
+            state.remove("combat");
+            check(AscentHud.active(state, 100, true), "Relic cooldown activates dynamic HUD");
+            for (String power : List.of("gift", "ultimate")) {
+                state.putLong(power, 101);
+                check(AscentHud.active(state, 100, false) && !AscentHud.active(state, 101, false),
+                        "Dynamic HUD follows " + power + " cooldown expiry");
+                state.remove(power);
+            }
+            pressJournalButton(client, "olympus.hud.options");
+            pressJournalButton(client, "olympus.hud.dynamic.off");
+            pressJournalButton(client, "olympus.hud.category.gameplay");
+            pressJournalButton(client, "olympus.hud.completed.on");
+            pressJournalButton(client, "olympus.hud.completed.off");
+            pressJournalButton(client, "olympus.hud.category.audio");
+            readyChimes = 0;
+            pressJournalButton(client, "olympus.hud.ready.off");
+        }
+        if (worldTicks == 295) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "hud-audio.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, "olympus.hud.category.hud");
+            pressJournalButton(client, "olympus.hud.visible.on");
+            pressJournalButton(client, net.minecraft.network.chat.Component.translatable("olympus.hud.opacity", 75));
+            pressJournalButton(client, "olympus.hud.snap.on");
+        }
+        if (worldTicks == 297) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "hud-options.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, "gui.back");
+            pressJournalButton(client, "olympus.hud.profile.pvp");
+            pressJournalButton(client, "olympus.hud.reset");
+            pressJournalButton(client, net.minecraft.network.chat.Component.literal("+"));
+            pressJournalButton(client, "olympus.hud.profile.exploration");
+            pressJournalButton(client, "olympus.hud.reset");
+            pressJournalButton(client, net.minecraft.network.chat.Component.literal("−"));
+            pressJournalButton(client, "olympus.hud.profile.pvp");
+            pressJournalButton(client, net.minecraft.network.chat.Component.literal("+"));
+            pressJournalButton(client, "olympus.hud.profile.daily");
+        }
+        if (worldTicks == 299) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "hud-editor.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            client.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0));
+            check(client.gui.screen() == null, "Right Shift closes the HUD editor");
+            var layout = new java.util.Properties();
+            try (var input = Files.newInputStream(client.gameDirectory.toPath().resolve("config/olympus-hud.properties"))) {
+                layout.load(input);
+                check("true".equals(layout.getProperty("showCompleted")), "Gameplay category retains journal task filter");
+                check("daily".equals(layout.getProperty("profile")) && "120".equals(layout.getProperty("pvp.heat.scale"))
+                        && "90".equals(layout.getProperty("exploration.heat.scale"))
+                        && "-1.0".equals(layout.getProperty("pvp.heat.x"))
+                        && "false".equals(layout.getProperty("exploration.readySound")),
+                        "Switching profiles restores independent scale, default positions and sound");
+                check("true".equals(layout.getProperty("readySound")), "Ready sound preference saved");
+                check("true".equals(layout.getProperty("heat.dynamic")) && "false".equals(layout.getProperty("quest.dynamic"))
+                        && "false".equals(layout.getProperty("gift.dynamic")) && "false".equals(layout.getProperty("ultimate.dynamic"))
+                        && "false".equals(layout.getProperty("relic_1.dynamic")) && "false".equals(layout.getProperty("relic_2.dynamic"))
+                        && "false".equals(layout.getProperty("relic_3.dynamic")) && "false".equals(layout.getProperty("summons.dynamic"))
+                        && "false".equals(layout.getProperty("charge.dynamic")),
+                        "Dynamic HUD stored independently per split panel");
+                check("110".equals(layout.getProperty("heat.scale")) && "100".equals(layout.getProperty("quest.scale"))
+                        && Double.parseDouble(layout.getProperty("heat.x")) == 0, "HUD snapped to left edge before scaling");
+                check("false".equals(layout.getProperty("heat.visible")) && "true".equals(layout.getProperty("quest.visible"))
+                        && "100".equals(layout.getProperty("heat.opacity")) && "false".equals(layout.getProperty("snap")),
+                        "Independent HUD visibility, opacity and snapping persisted");
+            } catch (java.io.IOException error) {
+                throw new AssertionError(error);
+            }
+            check(readyChimes == 0, "Enabling ready sound does not announce idle abilities");
+            savedHud = client.player.getData(OlympusAttachments.ASCENT_STATUS);
+            var cooling = savedHud.copy();
+            cooling.putInt("step", 15);
+            cooling.putLong("gift", client.level.getGameTime() + 3);
+            cooling.putLong("ultimate", client.level.getGameTime() + 3);
+            client.player.setData(OlympusAttachments.ASCENT_STATUS, cooling);
+            client.player.getCooldowns().addCooldown(OlympusItems.HELMET_OF_HADES.get().getDefaultInstance(), 6);
+            long now = client.level.getGameTime();
+            var helmet = AscentHud.cooldowns(client.player, God.HADES, false, now);
+            check(helmet.size() == 1 && helmet.getFirst().slot() == 1, "Helmet keeps second slot when alone");
+            client.player.getCooldowns().addCooldown(OlympusItems.AMULET_OF_HADES.get().getDefaultInstance(), 6);
+            var pair = AscentHud.cooldowns(client.player, God.HADES, false, now);
+            check(pair.size() == 2 && pair.getFirst().slot() == 0 && pair.getLast().slot() == 1,
+                    "Amulet and helmet use separate slots");
+            for (var relic : God.ZEUS.relics) client.player.getCooldowns().addCooldown(relic.get().getDefaultInstance(), 6);
+            var all = AscentHud.cooldowns(client.player, God.HADES, true, now);
+            check(all.size() >= 5 && all.stream().map(cd -> cd.row() * 3 + cd.slot()).distinct().count() == all.size(),
+                    "Creative cooldowns keep separate slots across gods");
+        }
+        if (worldTicks == 309) {
+            client.player.setData(OlympusAttachments.ASCENT_STATUS, savedHud);
+            check(readyChimes == 2, "One chime for simultaneous powers and one for the later relic");
+            client.gui.setScreen(new dev.xylonity.olympus.client.HudEditorScreen());
+            // Default selected element is GIFT; resizing it must not affect RELIC_1.
+            pressJournalButton(client, net.minecraft.network.chat.Component.literal("+"));
+            client.gui.screen().onClose();
+            var splitLayout = new java.util.Properties();
+            try (var input = Files.newInputStream(client.gameDirectory.toPath().resolve("config/olympus-hud.properties"))) {
+                splitLayout.load(input);
+                check("110".equals(splitLayout.getProperty("gift.scale")) && "100".equals(splitLayout.getProperty("relic_1.scale")),
+                        "Individual ability counters scale independently");
+            } catch (java.io.IOException error) {
+                throw new AssertionError(error);
+            }
+            // Verify legacy abilities.* migration in HudLayout.load().
+            try {
+                Class<?> hudLayoutClass = Class.forName("dev.xylonity.olympus.client.HudLayout");
+                var settingsField = hudLayoutClass.getDeclaredField("settings");
+                settingsField.setAccessible(true);
+                var settings = (java.util.Properties) settingsField.get(null);
+                var giftEnum = Enum.valueOf(hudLayoutClass.asSubclass(Enum.class), "GIFT");
+                var summonsEnum = Enum.valueOf(hudLayoutClass.asSubclass(Enum.class), "SUMMONS");
+                var loadMethod = hudLayoutClass.getDeclaredMethod("load");
+                loadMethod.setAccessible(true);
+                var visibleField = hudLayoutClass.getDeclaredField("visible");
+                var percentField = hudLayoutClass.getDeclaredField("percent");
+                var dynamicField = hudLayoutClass.getDeclaredField("dynamic");
+                visibleField.setAccessible(true);
+                percentField.setAccessible(true);
+                dynamicField.setAccessible(true);
+                for (String key : List.of("gift.x", "gift.y", "gift.visible", "gift.scale", "gift.opacity", "gift.dynamic",
+                        "summons.x", "summons.y", "summons.visible", "summons.scale", "summons.opacity", "summons.dynamic")) {
+                    settings.remove(key);
+                }
+                settings.setProperty("abilities.visible", "false");
+                settings.setProperty("abilities.scale", "125");
+                settings.setProperty("abilities.dynamic", "true");
+                settings.setProperty("abilities.x", "0.5");
+                settings.setProperty("abilities.y", "0.6");
+                try {
+                    loadMethod.invoke(giftEnum);
+                    loadMethod.invoke(summonsEnum);
+                    check(!visibleField.getBoolean(giftEnum) && percentField.getInt(giftEnum) == 125 && dynamicField.getBoolean(giftEnum)
+                            && !visibleField.getBoolean(summonsEnum) && percentField.getInt(summonsEnum) == 125,
+                            "Legacy abilities.* migrates to split HUD elements");
+                } finally {
+                    for (String key : List.of("abilities.visible", "abilities.scale", "abilities.dynamic", "abilities.x", "abilities.y")) {
+                        settings.remove(key);
+                    }
+                }
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+            client.gui.setScreen(new dev.xylonity.olympus.client.HudEditorScreen());
+            pressJournalButton(client, "olympus.hud.reset");
+            client.gui.screen().onClose();
+            client.player.getCooldowns().addCooldown(OlympusItems.HELMET_OF_HADES.get().getDefaultInstance(), 4);
+        }
         if (worldTicks == 310) {
             check(frames > 40, "World rendered frames");
             check(sceneReady, "Spawned entities and particles");
@@ -223,9 +496,187 @@ public final class OlympusClientTests {
             });
         }
         if (worldTicks == 335) {
+            check(readyChimes == 2, "Reset mutes the next cooldown");
             check(client.player.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES), "Hades effect synchronized and rendered");
             check(client.gameRenderer.getAppliedPostEffects().contains(STUN), "Lightning stun post-effect applied while rendering");
             ClientPacketDistributor.sendToServer(HermesJumpPayload.INSTANCE);
+        }
+        if (worldTicks == 338) {
+            client.gui.setScreen(new dev.xylonity.olympus.client.HudEditorScreen());
+            pressJournalButton(client, "olympus.hud.options");
+            pressJournalButton(client, "olympus.hud.category.accessibility");
+            pressJournalButton(client, "olympus.hud.shake.on");
+            pressJournalButton(client, "olympus.hud.category.effects");
+            pressJournalButton(client, "olympus.hud.hades.on");
+            pressJournalButton(client, "olympus.hud.stun.on");
+            check(dev.xylonity.olympus.client.util.CameraShake.getOffsets(0).equals(Vec3.ZERO), "Disabled shake clears offsets");
+            client.gui.screen().onClose();
+        }
+        if (worldTicks == 345) {
+            check(!client.gameRenderer.getAppliedPostEffects().contains(STUN)
+                    && client.player.hasEffect(OlympusMobEffects.LIGHTNING_STUN), "Disabling filters preserves gameplay stun");
+            client.gui.setScreen(new dev.xylonity.olympus.client.HudEditorScreen());
+            pressJournalButton(client, "olympus.hud.options");
+            pressJournalButton(client, "olympus.hud.category.accessibility");
+            pressJournalButton(client, "olympus.hud.shake.off");
+            pressJournalButton(client, "olympus.hud.category.effects");
+            pressJournalButton(client, "olympus.hud.hades.off");
+            pressJournalButton(client, "olympus.hud.stun.off");
+            pressJournalButton(client, "gui.back");
+            pressJournalButton(client, "olympus.hud.profile.pvp");
+            client.gui.screen().onClose();
+        }
+        if (worldTicks == 350) {
+            client.gui.setScreen(new dev.xylonity.olympus.client.HudEditorScreen());
+            pressJournalButton(client, "olympus.hud.options");
+            pressJournalButton(client, "olympus.hud.category.effects");
+            adjust(client, "particles", 100, 0);
+            check(!ClientPreferences.allowParticle(OlympusParticles.LIGHTNING_SPARKS.get())
+                    && ClientPreferences.allowParticle(net.minecraft.core.particles.ParticleTypes.FLAME),
+                    "Particle setting only suppresses Olympus particles");
+            check(client.particleEngine.createParticle(OlympusParticles.LIGHTNING_SPARKS.get(), 0, 0, 0, 0, 0, 0) == null
+                    && client.particleEngine.createParticle(net.minecraft.core.particles.ParticleTypes.FLAME, 0, 0, 0, 0, 0, 0) != null,
+                    "Particle engine filters Olympus particles at zero percent");
+        }
+        if (worldTicks == 353) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "effects-options.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            adjust(client, "particles", 0, 100);
+            check(client.particleEngine.createParticle(OlympusParticles.LIGHTNING_SPARKS.get(), 0, 0, 0, 0, 0, 0) != null,
+                    "Restoring full density recreates sparks");
+            pressJournalButton(client, "olympus.hud.category.audio");
+            adjust(client, "abilities_volume", 100, 50);
+            adjust(client, "warnings", 100, 25);
+            check(ClientPreferences.volume(OlympusSounds.THROW.get().location(), 1) == 0.5f
+                    && ClientPreferences.volume(OlympusSounds.WARNING_HEAT.get().location(), 1) == 0.25f
+                    && ClientPreferences.volume(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value().location(), 1) == 1,
+                    "Independent Olympus volumes leave vanilla sounds alone");
+            var bell = net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(OlympusSounds.WARNING_HEAT.get(), 1f, 1f);
+            check(bell.getOrResolve(client.getSoundManager()) != null && Math.abs(bell.getVolume() - 0.25f) < 0.001f,
+                    "Warning sound resolves and scales in the sound engine");
+        }
+        if (worldTicks == 356) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "volume-options.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            adjust(client, "abilities_volume", 50, 100);
+            adjust(client, "warnings", 25, 100);
+            pressJournalButton(client, "olympus.hud.category.gameplay");
+            pressJournalButton(client, "olympus.hud.flight.off");
+            pressJournalButton(client, "olympus.hud.bank.off");
+            pressJournalButton(client, "olympus.hud.messages.on");
+            pressJournalButton(client, "olympus.hud.damage.off");
+            var control = new FlightControl();
+            check(control.updateRoll(179, true) == 0 && control.updateRoll(-179, true) == 1
+                    && control.updateRoll(-179, true) < 1 && control.updateRoll(30, false) == 0,
+                    "Bank across north, settle and reset");
+            var jump = new Input(true, false, false, false, true, false, true);
+            control.update(jump, false);
+            check(!control.update(jump, true).jump(), "Holding jump to start gliding must not latch thrust");
+            control.update(Input.EMPTY, true);
+            check(control.update(jump, true).jump() && control.update(jump, true).jump()
+                    && control.update(Input.EMPTY, true).jump() && !control.update(jump, true).jump(),
+                    "Icarus toggle reacts only to rising edges");
+            control.update(Input.EMPTY, true);
+            control.update(jump, true);
+            check(!control.update(Input.EMPTY, false).jump() && !control.update(Input.EMPTY, true).jump(),
+                    "Landing clears latched thrust");
+            var notice = new net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System(
+                    net.minecraft.network.chat.Component.translatable("ascent.next"), false);
+            var warning = new net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System(
+                    net.minecraft.network.chat.Component.translatable("olympus.icarus.heat", 80), true);
+            OlympusClientEvents.questMessage(notice);
+            OlympusClientEvents.questMessage(warning);
+            check(notice.isCanceled() && !warning.isCanceled(), "Quest filter preserves heat warnings");
+        }
+        if (worldTicks == 359) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "gameplay-options.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            pressJournalButton(client, "olympus.hud.category.accessibility");
+            pressJournalButton(client, "olympus.hud.palette.0");
+            pressJournalButton(client, "olympus.hud.reduced.off");
+        }
+        if (worldTicks == 362) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "accessibility-options.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            var bolt = new dev.xylonity.olympus.client.particle.LightningBoltParticle(client.level, Vec3.ZERO, Vec3.Z_AXIS, false);
+            bolt.tick();
+            var snapshot = bolt.extractSnapshot(client.gameRenderer.mainCamera(), 0);
+            check(snapshot != null && snapshot.alpha() <= 0.3f && !ClientPreferences.allowParticle(OlympusParticles.LIGHTNING_SPARKS.get())
+                    && !client.gameRenderer.getAppliedPostEffects().contains(STUN), "Gentle lightning avoids flicker, sparks and filter");
+            client.gui.screen().onClose();
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                PacketDistributor.sendToPlayer(player, new DamageNumberPayload(4.5f, false));
+                PacketDistributor.sendToPlayer(player, new DamageNumberPayload(2, true));
+                PacketDistributor.sendToPlayer(player, new DamageNumberPayload(7, false, DamageNumberPayload.Kind.CRITICAL));
+                PacketDistributor.sendToPlayer(player, new DamageNumberPayload(6, false, DamageNumberPayload.Kind.LIGHTNING));
+                PacketDistributor.sendToPlayer(player, new DamageNumberPayload(3, true, DamageNumberPayload.Kind.HEAL));
+            });
+        }
+        if (worldTicks == 371) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "damage-numbers.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            client.gui.setScreen(new dev.xylonity.olympus.client.HudEditorScreen());
+            pressJournalButton(client, "olympus.hud.options");
+            pressJournalButton(client, "olympus.hud.category.gameplay");
+            pressJournalButton(client, "olympus.hud.flight.on");
+            pressJournalButton(client, "olympus.hud.bank.on");
+            pressJournalButton(client, "olympus.hud.messages.off");
+            pressJournalButton(client, "olympus.hud.damage.on");
+            pressJournalButton(client, "olympus.hud.category.accessibility");
+            pressJournalButton(client, "olympus.hud.palette.1");
+            pressJournalButton(client, "olympus.hud.palette.2");
+            pressJournalButton(client, "olympus.hud.reduced.on");
+            client.gui.screen().onClose();
+        }
+        if (worldTicks == 380) {
+            client.getSingleplayerServer().execute(() -> {
+                var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                dev.xylonity.olympus.config.OlympusConfig.INSTANCE.creativeRelics.set(true);
+                CuriosApi.getCuriosInventory(player).orElseThrow()
+                        .setEquippedCurio("head", 0, new ItemStack(OlympusItems.ARES_HELMET.get()));
+            });
+        }
+        if (worldTicks == 386) {
+            boolean prevFlying = client.player.getAbilities().flying;
+            boolean prevOnGround = client.player.onGround();
+            boolean prevShift = client.player.isShiftKeyDown();
+            var prevInput = client.player.input.keyPresses;
+            try {
+                client.player.getAbilities().flying = false;
+                client.player.setOnGround(true);
+                client.player.setShiftKeyDown(true);
+                client.player.input.keyPresses = new Input(false, false, false, false, false, true, false);
+                var tickMethod = dev.xylonity.olympus.client.AbilityCharge.class.getDeclaredMethod("tick", Minecraft.class);
+                var launchMethod = dev.xylonity.olympus.client.AbilityCharge.class.getDeclaredMethod("onLaunchTriggered",
+                        net.minecraft.world.entity.player.Player.class);
+                var clearMethod = dev.xylonity.olympus.client.AbilityCharge.class.getDeclaredMethod("clear");
+                tickMethod.setAccessible(true);
+                launchMethod.setAccessible(true);
+                clearMethod.setAccessible(true);
+                clearMethod.invoke(null);
+                for (int i = 0; i < 12; i++) tickMethod.invoke(null, client);
+                var sneakState = dev.xylonity.olympus.client.AbilityCharge.current(client.player, 0.5f);
+                check(sneakState != null && sneakState.icon().is(OlympusItems.ARES_HELMET.get())
+                        && sneakState.ready() && sneakState.progress() > 0f && sneakState.minThreshold() > 0f,
+                        "Charge HUD tracks Ares Helmet sneak-charge with threshold");
+                launchMethod.invoke(null, client.player);
+                check(dev.xylonity.olympus.client.AbilityCharge.current(client.player, 0f) == null,
+                        "Charge HUD clears after Ares Helmet launch");
+                clearMethod.invoke(null);
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            } finally {
+                client.player.getAbilities().flying = prevFlying;
+                client.player.setOnGround(prevOnGround);
+                client.player.setShiftKeyDown(prevShift);
+                client.player.input.keyPresses = prevInput;
+                client.getSingleplayerServer().execute(() -> {
+                    var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
+                    CuriosApi.getCuriosInventory(player).orElseThrow().setEquippedCurio("head", 0, ItemStack.EMPTY);
+                    dev.xylonity.olympus.config.OlympusConfig.INSTANCE.creativeRelics.set(false);
+                });
+            }
         }
         if (worldTicks == 400) {
             client.getSingleplayerServer().execute(() -> {
@@ -320,6 +771,9 @@ public final class OlympusClientTests {
                     client.gameRenderer.mainRenderTarget(), 1, _ -> {});
         }
         if (worldTicks == 620) {
+            var hud = client.player.getData(OlympusAttachments.ASCENT_STATUS);
+            check(hud.getLongOr("gift", 0) > client.level.getGameTime() && hud.getLongOr("ultimate", 0) > client.level.getGameTime(),
+                    "HUD received both cooldowns");
             check(client.player.hasEffect(net.minecraft.world.effect.MobEffects.SLOW_FALLING), "Zeus blessing slows falls");
             var server = client.getSingleplayerServer();
             server.execute(() -> {
@@ -361,6 +815,26 @@ public final class OlympusClientTests {
         }
         if (worldTicks == 730 || worldTicks == 746) {
             check(client.player.getMainHandItem().is(OlympusItems.THUNDERBOLT.get()), "Zeus holds thunderbolt");
+            if (worldTicks == 730) {
+                try {
+                    var cmp = dev.xylonity.olympus.client.SetTooltip.class.getDeclaredMethod("comparison",
+                            net.minecraft.world.entity.player.Player.class, ItemStack.class);
+                    cmp.setAccessible(true);
+                    var compared = (ItemStack) cmp.invoke(null, client.player, new ItemStack(OlympusItems.BRACERS_OF_ZEUS.get()));
+                    check(!compared.is(OlympusItems.THUNDERBOLT.get()), "Bracers of Zeus must not compare against main-hand weapon");
+                } catch (ReflectiveOperationException error) {
+                    throw new AssertionError(error);
+                }
+            }
+            var tips = new ArrayList<net.minecraft.network.chat.Component>();
+            dev.xylonity.olympus.client.AscentHud.relicTooltip(client.player, client.player.getMainHandItem(), tips);
+            check(tips.getFirst().getString().contains(client.player.getPlainTextName()), "Owner visible");
+            // The new seal can arrive one ten-tick status update after the inventory packet.
+            if (worldTicks == 746) {
+                check(client.hasShiftDown() ? tips.get(1).getString().equals(net.minecraft.network.chat.Component
+                        .translatable("ascent.seal.valid").getString()) : tips.size() == 1,
+                        "Valid seal shown only with Shift: " + tips);
+            }
             net.minecraft.client.Screenshot.grab(client.gameDirectory, "thunderbolt-" + worldTicks + ".png",
                     client.gameRenderer.mainRenderTarget(), 1, _ -> {});
         }
@@ -387,6 +861,9 @@ public final class OlympusClientTests {
         if (worldTicks == 786) {
             client.options.setCameraType(CameraType.FIRST_PERSON);
             check(client.player.isUsingItem(), "Charging the thunderbolt");
+            var charge = dev.xylonity.olympus.client.AbilityCharge.current(client.player, 0.5f);
+            check(charge != null && charge.icon().is(OlympusItems.THUNDERBOLT.get()) && charge.ready() && charge.progress() >= 1f,
+                    "Charge HUD tracks right-click thunderbolt charge");
             client.options.keyUse.setDown(false);
         }
         if (worldTicks == 795) {
@@ -438,6 +915,7 @@ public final class OlympusClientTests {
                     client.gameRenderer.mainRenderTarget(), 1, _ -> {});
         }
         if (worldTicks == 890) {
+            client.gui.hud.toggle();
             var server = client.getSingleplayerServer();
             client.player.setXRot(4);
             server.execute(() -> {
@@ -481,16 +959,92 @@ public final class OlympusClientTests {
                     client.gameRenderer.mainRenderTarget(), 1, _ -> {});
         }
         if (worldTicks == 1275) {
+            client.player.setYRot(-9);
+            client.player.setXRot(21);
             var server = client.getSingleplayerServer();
             server.execute(() -> {
                 var player = server.getPlayerList().getPlayer(client.player.getUUID());
                 player.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0);
                 player.removeAllEffects();
                 player.level().getEntity(titanId).discard();
+                player.removeData(OlympusAttachments.DISCOVERIES);
+                OlympusGameTests.discoveryFixture(player.level(), player.blockPosition());
+                player.getInventory().clearContent();
+                player.getInventory().setSelectedSlot(0);
+                treasure = player.blockPosition().south(3);
+                for (var pos : List.of(treasure, treasure.east())) {
+                    player.level().setBlockAndUpdate(pos, OlympusBlocks.LOCKED_CHEST.get().defaultBlockState());
+                }
             });
         }
-        if (worldTicks == 1285) {
-            client.gui.hud.toggle();
+        if (worldTicks == 1305) {
+            check(!client.level.getBlockState(treasure).getValue(LockedChestBlock.UNLOCKED), "Lock before key use");
+            check(dev.xylonity.olympus.client.DiscoveryTitle.visible(), "Discovered structure shows a title");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "discovery.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 1310) {
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                var level = player.level();
+                var boss = OlympusEntities.MEDUSA.get().create(level, null, player.blockPosition(), EntitySpawnReason.STRUCTURE, false, false);
+                level.addFreshEntity(boss);
+                boss.hurtServer(level, player.damageSources().playerAttack(player), 10000);
+                boss.discard();
+                for (int i = 0; i < 9; i++) {
+                    if (player.getInventory().getItem(i).is(OlympusItems.DUNGEON_KEY)) player.getInventory().setSelectedSlot(i);
+                }
+                var menu = PersonalChest.open(1, player, treasure, DungeonLoot.at(level, treasure));
+                check(menu != null, "Player key opens first chest");
+                menu.removed(player);
+                check(!level.getBlockState(treasure).getValue(LockedChestBlock.UNLOCKED), "Shared block stays locked");
+                var temple = player.blockPosition().east(3);
+                OlympusGameTests.discoveryFixture(level, player.blockPosition().north(9), "celestial_parthenon");
+                dev.xylonity.olympus.common.event.StructureDiscoveries.discover(player);
+                dev.xylonity.olympus.common.event.BossReturns.wavesCleared(level, temple, "celestial_parthenon", 72000L);
+            });
+        }
+        if (worldTicks == 1320) client.player.connection.sendCommand("olympus");
+        if (worldTicks == 1340) {
+            pressJournalButton(client, "ascent.roster");
+            pressJournalButton(client, "olympus.arena.title");
+        }
+        if (worldTicks == 1350) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "boss-returns.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            for (int i = 0; i < 3; i++) client.gui.screen().onClose();
+        }
+        if (worldTicks == 1360) {
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(player.level(), treasure));
+            });
+        }
+        if (worldTicks == 1370) {
+            for (var pos : List.of(treasure, treasure.east())) {
+                check(client.level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED),
+                        "One key removes both locks after a vanilla block update");
+            }
+            check(dev.xylonity.olympus.client.DiscoveryTitle.visible(), "Parthenon title follows the arena title");
+        }
+        if (worldTicks == 1450) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "unlocked-chests.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            var server = client.getSingleplayerServer();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(client.player.getUUID());
+                DungeonLoot.startWaves(player.level(), treasure, "gorgon_temple");
+            });
+        }
+        if (worldTicks == 1470) {
+            for (var pos : List.of(treasure, treasure.east())) {
+                check(!client.level.getBlockState(pos).getValue(LockedChestBlock.UNLOCKED), "Reset restores both locks");
+            }
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "locked-chests.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            check(!dev.xylonity.olympus.client.DiscoveryTitle.visible(), "Both titles fade without repeating");
             CHECKS.add("Entity renderers, custom particle groups, Curios glow/glint and payload handlers exercised");
             writeReport(true, "");
             finished = true;
@@ -512,7 +1066,7 @@ public final class OlympusClientTests {
     }
 
     private static void checkOlympusKeys(Minecraft client) {
-        var defaults = java.util.Map.of("journal", "j", "gift", "g", "ultimate", "v");
+        var defaults = java.util.Map.of("journal", "j", "gift", "g", "ultimate", "v", "hud_editor", "right.shift");
         for (String action : defaults.keySet()) {
             var matches = java.util.Arrays.stream(client.options.keyMappings)
                     .filter(key -> key.getName().equals("key.olympus." + action)).toList();
@@ -580,6 +1134,22 @@ public final class OlympusClientTests {
         var server = client.getSingleplayerServer();
         var player = server.getPlayerList().getPlayer(client.player.getUUID());
         var level = player.level();
+        var fixture = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(OlympusGameTests.LOOT_FIXTURE);
+        check(fixture != null, "Personal chest survived restart");
+        var owner = new net.neoforged.neoforge.common.util.FakePlayer(level, OlympusGameTests.LOOT_OWNER);
+        var oldClaim = fixture.createMenu(1, owner.getInventory(), owner);
+        check(oldClaim instanceof dev.xylonity.olympus.common.event.PersonalChest
+                && oldClaim.getSlot(0).container.isEmpty(), "Personal claim survived restart");
+        oldClaim.removed(owner);
+        var partial = new net.neoforged.neoforge.common.util.FakePlayer(level, OlympusGameTests.LOOT_PARTIAL);
+        var remaining = fixture.createMenu(3, partial.getInventory(), partial);
+        var leftovers = remaining.getSlot(0).container;
+        check(!leftovers.isEmpty() && leftovers.countItem(net.minecraft.world.item.Items.FLINT_AND_STEEL) == 0,
+                "Partial personal claim survived restart without restoring the guaranteed tool");
+        remaining.removed(partial);
+        var freshClaim = fixture.createMenu(2, player.getInventory(), player);
+        check(!freshClaim.getSlot(0).container.isEmpty(), "New player gets loot after restart");
+        freshClaim.removed(player);
         player.setGameMode(GameType.CREATIVE);
         // The disposable world copy may still contain this test player's previous rewards.
         player.getInventory().clearContent();
@@ -639,15 +1209,24 @@ public final class OlympusClientTests {
         sceneReady = true;
     }
 
+    private static void adjust(Minecraft client, String key, int from, int to) {
+        for (int value = from; value != to; value = (value + 100) % 125) {
+            pressJournalButton(client, net.minecraft.network.chat.Component.translatable("olympus.hud." + key, value));
+        }
+    }
+
     private static void pressJournalButton(net.minecraft.client.Minecraft client, String key) {
-        var label = net.minecraft.network.chat.Component.translatable(key);
+        pressJournalButton(client, net.minecraft.network.chat.Component.translatable(key));
+    }
+
+    private static void pressJournalButton(Minecraft client, net.minecraft.network.chat.Component label) {
         for (var child : client.gui.screen().children()) {
             if (child instanceof net.minecraft.client.gui.components.Button button && button.active && button.getMessage().equals(label)) {
                 button.onPress(null);
                 return;
             }
         }
-        throw new AssertionError("Missing journal button " + key);
+        throw new AssertionError("Missing journal button " + label);
     }
 
     private static void check(boolean condition, String message) {

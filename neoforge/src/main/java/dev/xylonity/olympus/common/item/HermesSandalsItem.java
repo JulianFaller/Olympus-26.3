@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -115,7 +115,7 @@ public final class HermesSandalsItem extends Item implements ICurioItem {
             return;
         }
 
-        level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BREEZE_WIND_CHARGE_BURST, SoundSource.PLAYERS, 0.6f, 1.1f);
+        level.playSound(null, player.getX(), player.getY(), player.getZ(), OlympusSounds.SANDALS.get(), SoundSource.PLAYERS, 0.6f, 1.1f);
         for (int direction = 0; direction < 16; direction++) {
             final double angle = Math.PI * 2D * direction / 16;
             level.sendParticles(ParticleTypes.POOF, player.getX(), player.getY() + 0.08D, player.getZ(), 0, Math.cos(angle) * 0.23225D, 0, Math.sin(angle) * 0.23225D, 1);

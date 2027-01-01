@@ -6,17 +6,7 @@
   "spawn_overrides": {
     "monster": {
       "bounding_box": "full",
-      "spawns": [
-        {
-          "type": "olympus:siren",
-          "weight": 1,
-          "count": {
-            "type": "minecraft:uniform",
-            "min_inclusive": 1,
-            "max_inclusive": 3
-          }
-        }
-      ]
+      "spawns": []
     }
   },
   "start_height": {

@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -109,7 +109,7 @@ public class HelmetOfHadesItem extends Item implements ICurioItem {
         // Particles
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new SoulSalvationPayload(player.getId(), 16, false));
 
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_THUNDER, SoundSource.PLAYERS, 0.3F, 1);
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), OlympusSounds.THUNDER.get(), SoundSource.PLAYERS, 0.3F, 1);
         final int invisibilityTicks = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.helmetOfHadesInvisibilitySeconds.get());
         if (invisibilityTicks > 0) {
             player.addEffect(new MobEffectInstance(OlympusMobEffects.INVISIBILITY_OF_HADES, invisibilityTicks, 0, false, false, true));

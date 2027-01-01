@@ -1,6 +1,11 @@
 package dev.xylonity.olympus.common.block;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.event.DungeonLoot;
+import dev.xylonity.olympus.common.event.PersonalChest;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleMenuProvider;
 import dev.xylonity.olympus.registry.OlympusItems;
 import dev.xylonity.olympus.registry.OlympusParticles;
 import net.minecraft.core.BlockPos;
@@ -26,17 +31,21 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jspecify.annotations.NonNull;
 
 public final class LockedChestBlock extends HorizontalDirectionalBlock {
 
+    // The local client changes this property only for its own unlocked dungeon chests.
+    public static final BooleanProperty UNLOCKED = BooleanProperty.create("unlocked");
+
     private static final ResourceKey<LootTable> LOOT_TABLE = ResourceKey.create(Registries.LOOT_TABLE, Olympus.of("chests/parthenon_chest"));
 
     public LockedChestBlock(final BlockBehaviour.Properties properties) {
         super(properties);
-        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(UNLOCKED, false));
     }
 
     @Override
@@ -46,7 +55,15 @@ public final class LockedChestBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected @NonNull InteractionResult useItemOn(final ItemStack stack, final BlockState state, final Level level, final BlockPos pos, final Player player, final InteractionHand hand, final BlockHitResult hitResult) {
-        if (!stack.is(OlympusItems.PARTHENON_KEY.get())) {
+        if (level instanceof ServerLevel server && DungeonLoot.at(server, pos) != null) {
+            return useWithoutItem(state, level, pos, player, hitResult);
+        }
+        if (!(level instanceof ServerLevel) && (state.getValue(UNLOCKED)
+                || stack.is(OlympusItems.DUNGEON_KEY.get())
+                || (stack.is(OlympusItems.PARTHENON_KEY.get()) && DungeonLoot.isBound(stack)))) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!stack.is(OlympusItems.PARTHENON_KEY.get()) || DungeonLoot.isBound(stack)) {
             return InteractionResult.PASS;
         }
 
@@ -54,6 +71,17 @@ public final class LockedChestBlock extends HorizontalDirectionalBlock {
             unlock(serverLevel, pos, state, player, stack);
         }
 
+        return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (player instanceof ServerPlayer server && !player.isSpectator()) {
+            var site = DungeonLoot.at(server.level(), pos);
+            if (site == null) return InteractionResult.PASS;
+            server.openMenu(new SimpleMenuProvider((id, inventory, viewer) -> PersonalChest.open(id, server, pos, site),
+                    Component.translatable("container.olympus.personal_loot")));
+        }
         return InteractionResult.SUCCESS;
     }
 
@@ -82,7 +110,7 @@ public final class LockedChestBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected void createBlockStateDefinition(final StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, UNLOCKED);
     }
 
 }

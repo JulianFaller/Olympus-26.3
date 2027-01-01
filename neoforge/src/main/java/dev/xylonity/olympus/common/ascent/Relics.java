@@ -24,10 +24,20 @@ import java.util.UUID;
 
 @EventBusSubscriber(modid = Olympus.MOD_ID)
 public final class Relics {
-    private static final String SEAL = "olympus:seal";
+    public static final String SEAL = "olympus:seal";
+    public static final String OWNER = "olympus:owner";
+
+    public static boolean creativeAccess(net.minecraft.world.entity.player.Player player) {
+        return player.isCreative() && dev.xylonity.olympus.config.OlympusConfig.INSTANCE.creativeRelics.get();
+    }
 
     public static boolean allowed(LivingEntity user, ItemStack stack) {
         if (!(user instanceof ServerPlayer player) || stack.isEmpty()) return true;
+        if (creativeAccess(player)) return true;
+        return boundTo(player, stack);
+    }
+
+    private static boolean boundTo(ServerPlayer player, ItemStack stack) {
         for (God god : God.values()) {
             for (int i = 0; i < god.relics.size(); i++) {
                 if (!stack.is(god.relics.get(i).get())) continue;
@@ -108,12 +118,13 @@ public final class Relics {
     private static void snapshot(ServerPlayer player, Pantheon data, God god, CompoundTag seat, ItemStack stack) {
         if (stack.isEmpty()) return;
         for (int i = 0; i < god.relics.size(); i++) {
-            if (!stack.is(god.relics.get(i).get()) || !allowed(player, stack)) continue;
+            if (!stack.is(god.relics.get(i).get()) || !boundTo(player, stack)) continue;
             String damageKey = "damage" + i;
             String dataKey = "data" + i;
             int damage = stack.isDamageableItem() ? stack.getDamageValue() : 0;
             CompoundTag custom = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
             custom.remove(SEAL);
+            custom.remove(OWNER);
             boolean changed = false;
             if (damage != seat.getIntOr(damageKey, 0)) {
                 if (damage > 0) seat.putInt(damageKey, damage);
@@ -162,18 +173,18 @@ public final class Relics {
         var inventory = player.getInventory();
         for (int i = 0; i < inventory.getContainerSize(); i++) {
             var held = inventory.getItem(i);
-            if (held.is(item) && allowed(player, held)) {
+            if (held.is(item) && boundTo(player, held)) {
                 if (consumeLodestone) player.sendSystemMessage(Component.translatable("ascent.recall_owned"));
                 return false;
             }
         }
         var carried = player.containerMenu.getCarried();
-        if (carried.is(item) && allowed(player, carried)) {
+        if (carried.is(item) && boundTo(player, carried)) {
             if (consumeLodestone) player.sendSystemMessage(Component.translatable("ascent.recall_owned"));
             return false;
         }
         if (CuriosApi.getCuriosInventory(player).flatMap(inv -> inv.findFirstCurio(item))
-                .filter(slot -> allowed(player, slot.stack())).isPresent()) {
+                .filter(slot -> boundTo(player, slot.stack())).isPresent()) {
             if (consumeLodestone) player.sendSystemMessage(Component.translatable("ascent.recall_owned"));
             return false;
         }
@@ -194,6 +205,7 @@ public final class Relics {
         }
         CompoundTag savedData = seat.getCompoundOrEmpty("data" + index).copy();
         savedData.putString(SEAL, seal);
+        savedData.putString(OWNER, player.getPlainTextName());
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(savedData));
         seat.putString("seal" + index, seal);
         data.setDirty();

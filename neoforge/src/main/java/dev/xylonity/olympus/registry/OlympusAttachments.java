@@ -3,6 +3,7 @@ package dev.xylonity.olympus.registry;
 import com.mojang.serialization.Codec;
 import dev.xylonity.olympus.Olympus;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -11,6 +12,17 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 public final class OlympusAttachments {
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Olympus.MOD_ID);
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<CompoundTag>> DISCOVERIES =
+            ATTACHMENTS.register("discoveries", () -> AttachmentType.builder(() -> new CompoundTag())
+                    .serialize(CompoundTag.CODEC.fieldOf("sites"), sites -> !sites.isEmpty()).copyOnDeath().build());
+
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> HUD_COMBAT_UNTIL =
+            ATTACHMENTS.register("hud_combat_until", () -> AttachmentType.builder(() -> 0L).build());
+
+    // Last private HUD snapshot. The server sends it only to the owning player.
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<CompoundTag>> ASCENT_STATUS =
+            ATTACHMENTS.register("ascent_status", () -> AttachmentType.builder(() -> new CompoundTag()).build());
 
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> EAGLE_EYE_UNTIL =
             ATTACHMENTS.register("eagle_eye_until", () -> AttachmentType.builder(() -> 0L)

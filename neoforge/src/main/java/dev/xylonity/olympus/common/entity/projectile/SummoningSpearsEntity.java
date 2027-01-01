@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.entity.projectile;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -182,7 +184,8 @@ public final class SummoningSpearsEntity extends Entity implements GeoEntity {
         final Entity owner = level.getEntity(entityData.get(OWNER_ID));
         final DamageSource damageSource = damageSources().trident(this, owner == null ? this : owner);
 
-        level.getEntitiesOfClass(LivingEntity.class, area, target -> target.isAlive() && target != owner
+        level.getEntitiesOfClass(LivingEntity.class, area, target -> target.isAlive()
+                && (owner == null || AbilityTargets.allowed(owner, target, OlympusConfig.INSTANCE.groundSpearsFriendlyFire))
         ).forEach(target -> {
             if (target.hurtServer(level, damageSource, OlympusConfig.INSTANCE.aresSpearAbilityDamage.get().floatValue()) && owner instanceof LivingEntity livingOwner) {
                 livingOwner.setLastHurtMob(target);

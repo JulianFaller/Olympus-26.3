@@ -6,13 +6,20 @@
   "mixins": [
     "AbstractArrowMixin",
     "AnvilMenuMixin",
+    "ChestBlockEntityMixin",
+    "ChestBlockMixin",
     "ChunkGeneratorStructureStateAccessor",
     "EntityMixin",
+    "ItemStackMixin",
     "LivingEntityMixin"
   ],
   "client": [
+    "BossHealthOverlayMixin",
     "EagleEyeRenderMixin",
     "LivingEntityRendererMixin",
+    "OlympusParticleMixin",
+    "OlympusSoundEngineMixin",
+    "OlympusSoundMixin",
     "RenderTypeAccessor",
     "WingsLayerMixin"
   ],

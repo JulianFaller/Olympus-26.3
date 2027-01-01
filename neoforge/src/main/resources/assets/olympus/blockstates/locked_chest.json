@@ -1,8 +1,12 @@
 {
   "variants": {
-    "facing=north": { "model": "olympus:block/locked_chest" },
-    "facing=east": { "model": "olympus:block/locked_chest", "y": 90 },
-    "facing=south": { "model": "olympus:block/locked_chest", "y": 180 },
-    "facing=west": { "model": "olympus:block/locked_chest", "y": 270 }
+    "facing=north,unlocked=false": { "model": "olympus:block/locked_chest" },
+    "facing=north,unlocked=true": { "model": "olympus:block/unlocked_chest" },
+    "facing=east,unlocked=false": { "model": "olympus:block/locked_chest", "y": 90 },
+    "facing=east,unlocked=true": { "model": "olympus:block/unlocked_chest", "y": 90 },
+    "facing=south,unlocked=false": { "model": "olympus:block/locked_chest", "y": 180 },
+    "facing=south,unlocked=true": { "model": "olympus:block/unlocked_chest", "y": 180 },
+    "facing=west,unlocked=false": { "model": "olympus:block/locked_chest", "y": 270 },
+    "facing=west,unlocked=true": { "model": "olympus:block/unlocked_chest", "y": 270 }
   }
 }

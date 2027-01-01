@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.entity.projectile;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.common.ascent.Powers;
 import dev.xylonity.olympus.common.ascent.Relics;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
@@ -67,8 +69,13 @@ public final class ThunderboltEntity extends ThrowableItemProjectile {
 
     @Override
     protected boolean canHitEntity(Entity entity) {
-        return super.canHitEntity(entity) && entity instanceof Mob mob && mob.isAlive()
-                && !mob.isAlliedTo(getOwner()) && !BidentMinionAbility.isMinion(mob);
+        if (!super.canHitEntity(entity) || !entity.isAlive() || !(getOwner() instanceof ServerPlayer player)) return false;
+        if (entity instanceof ServerPlayer opponent) {
+            return !opponent.isCreative() && !opponent.isSpectator() && opponent.canHarmPlayer(player)
+                    && AbilityTargets.allowed(player, opponent, OlympusConfig.INSTANCE.thunderboltFriendlyFire);
+        }
+        return entity instanceof Mob mob && !BidentMinionAbility.isMinion(mob)
+                && AbilityTargets.allowed(player, mob, OlympusConfig.INSTANCE.thunderboltFriendlyFire);
     }
 
     @Override
@@ -81,8 +88,10 @@ public final class ThunderboltEntity extends ThrowableItemProjectile {
             serverLevel.playSound(null, point.x, point.y, point.z, OlympusSounds.ZEUS_BRACERS_LIGHTNING_STRIKE.get(),
                     SoundSource.PLAYERS, 1, 1);
             if (hit instanceof EntityHitResult target) {
-                target.getEntity().hurtServer(serverLevel, player.damageSources().source(OlympusDamageTypes.LIGHTNING, player),
-                        OlympusConfig.INSTANCE.thunderboltDamage.get());
+                var config = OlympusConfig.INSTANCE;
+                int damage = (target.getEntity() instanceof ServerPlayer ? config.thunderboltPlayerDamage : config.thunderboltDamage).get();
+                if (damage > 0) target.getEntity().hurtServer(serverLevel, player.damageSources().source(OlympusDamageTypes.LIGHTNING, player),
+                        damage);
             }
         }
         discard();

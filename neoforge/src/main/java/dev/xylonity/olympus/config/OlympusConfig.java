@@ -114,6 +114,19 @@ public final class OlympusConfig {
 
     public final ModConfigSpec.BooleanValue synergiesEnabled;
     public final ModConfigSpec.IntValue bloodlustSeconds;
+    public final ModConfigSpec.BooleanValue bracersFriendlyFire;
+    public final ModConfigSpec.BooleanValue thunderboltFriendlyFire;
+    public final ModConfigSpec.BooleanValue stormFriendlyFire;
+    public final ModConfigSpec.BooleanValue tridentFriendlyFire;
+    public final ModConfigSpec.BooleanValue splashFriendlyFire;
+    public final ModConfigSpec.BooleanValue channelingFriendlyFire;
+    public final ModConfigSpec.BooleanValue tsunamiFriendlyFire;
+    public final ModConfigSpec.BooleanValue spearFriendlyFire;
+    public final ModConfigSpec.BooleanValue groundSpearsFriendlyFire;
+    public final ModConfigSpec.BooleanValue medusaHeadFriendlyFire;
+    public final ModConfigSpec.BooleanValue aegisFriendlyFire;
+    public final ModConfigSpec.BooleanValue bidentFriendlyFire;
+    public final ModConfigSpec.BooleanValue armyFriendlyFire;
     public final ModConfigSpec.IntValue armySize;
     public final ModConfigSpec.DoubleValue hermesBoost;
     public final ModConfigSpec.DoubleValue icarusSpeed;
@@ -177,6 +190,11 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue ultimateDamage;
     public final ModConfigSpec.IntValue relicCooldown;
     public final ModConfigSpec.IntValue thunderboltCooldown;
+    public final ModConfigSpec.BooleanValue creativeRelics;
+    public final ModConfigSpec.IntValue thunderboltPlayerDamage;
+    public final ModConfigSpec.DoubleValue bracersPlayerDamage;
+    public final ModConfigSpec.DoubleValue bracersPlayerMinStun;
+    public final ModConfigSpec.DoubleValue bracersPlayerMaxStun;
     public final ModConfigSpec.IntValue thunderboltDamage;
     public final ModConfigSpec.IntValue eagleEyeRadius;
     public final ModConfigSpec.IntValue relicRange;
@@ -197,6 +215,12 @@ public final class OlympusConfig {
 
     private OlympusConfig(final ModConfigSpec.Builder builder) {
         builder.push("ascent");
+        creativeRelics = builder.comment("Allow Creative players to use relics without a seal or quest progress.")
+                .define("creativeRelics", false);
+        thunderboltPlayerDamage = builder.defineInRange("thunderboltPlayerDamage", 8, 0, 64);
+        bracersPlayerDamage = builder.defineInRange("bracersPlayerDamage", 4.0D, 0.0D, 1000.0D);
+        bracersPlayerMinStun = builder.defineInRange("bracersPlayerMinStunSeconds", 0.5D, 0.0D, 60.0D);
+        bracersPlayerMaxStun = builder.defineInRange("bracersPlayerMaxStunSeconds", 1.0D, 0.0D, 60.0D);
         ultimateCooldown = builder.defineInRange("ultimateCooldown", 180, 1, 3600);
         zeusStormRadius = builder.defineInRange("zeusStormRadius", 10, 1, 64);
         zeusStormSeconds = builder.defineInRange("zeusStormSeconds", 5, 1, 64);
@@ -276,6 +300,23 @@ public final class OlympusConfig {
         headCooldownSeconds = builder.defineInRange("headCooldownSeconds", 25, 1, 300);
         headRange = builder.defineInRange("headRange", 14, 2, 32);
         headPetrifyTicks = builder.defineInRange("headPetrifyTicks", 60, 5, 200);
+        builder.pop();
+
+        builder.comment("Allow hits on scoreboard allies per ability. Server PvP/team rules and pet/minion protection always take precedence.")
+                .push("friendlyFire");
+        bracersFriendlyFire = builder.define("bracers", false);
+        thunderboltFriendlyFire = builder.define("thunderbolt", false);
+        stormFriendlyFire = builder.define("storm", false);
+        tridentFriendlyFire = builder.define("trident", false);
+        splashFriendlyFire = builder.define("splash", false);
+        channelingFriendlyFire = builder.define("channeling", false);
+        tsunamiFriendlyFire = builder.define("tsunami", false);
+        spearFriendlyFire = builder.define("spear", false);
+        groundSpearsFriendlyFire = builder.define("groundSpears", false);
+        medusaHeadFriendlyFire = builder.define("medusaHead", false);
+        aegisFriendlyFire = builder.define("aegis", false);
+        bidentFriendlyFire = builder.define("bident", false);
+        armyFriendlyFire = builder.define("army", false);
         builder.pop();
 
         builder.push("mythology");

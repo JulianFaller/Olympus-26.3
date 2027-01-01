@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.entity;
 
+import dev.xylonity.olympus.common.event.BossHealth;
+
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -297,7 +299,7 @@ public final class HydraEntity extends Monster implements GeoEntity {
         while (headCount() > 1 && getHealth() <= (headCount() - 1) * headHealth()) {
             severHead(level, onFire);
         }
-        bar.setProgress(getHealth() / getMaxHealth());
+        BossHealth.update(bar, this, Integer.toString(peakHeads));
         if (isNoAi() || hasEffect(OlympusMobEffects.PETRIFIED) || hasEffect(OlympusMobEffects.LIGHTNING_STUN)
                 || !(getTarget() instanceof Player target) || !eligible(target)) {
             if (windup > 0) resetCast();

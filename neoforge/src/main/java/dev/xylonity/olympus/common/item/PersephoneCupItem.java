@@ -14,7 +14,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -109,7 +109,7 @@ public final class PersephoneCupItem extends Item implements ICurioItem {
         player.setHealth(player.getMaxHealth() * OlympusConfig.INSTANCE.persephoneCupRestoredHealthPercentage.get().floatValue());
         // Particles and sound
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new SoulSalvationPayload(player.getId(), 16, false));
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_THUNDER, SoundSource.PLAYERS, 0.3F, 1);
+        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), OlympusSounds.THUNDER.get(), SoundSource.PLAYERS, 0.3F, 1);
 
         final int regenerationTicks = OlympusConfig.secondsToTicks(OlympusConfig.INSTANCE.persephoneCupRegenerationSeconds.get());
         if (regenerationTicks > 0) {

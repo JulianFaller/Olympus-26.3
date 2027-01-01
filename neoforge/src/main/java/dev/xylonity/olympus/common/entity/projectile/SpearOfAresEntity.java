@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.entity.projectile;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusEntities;
 import dev.xylonity.olympus.registry.OlympusItems;
@@ -169,7 +171,9 @@ public final class SpearOfAresEntity extends ThrownTrident {
     @Override
     protected boolean canHitEntity(final Entity entity) {
         // Prevents hitting the same entity twice
-        return !piercedEntityIds.contains(entity.getId()) && super.canHitEntity(entity);
+        return !level().isClientSide()
+                && AbilityTargets.allowed(getOwner(), entity, OlympusConfig.INSTANCE.spearFriendlyFire)
+                && !piercedEntityIds.contains(entity.getId()) && super.canHitEntity(entity);
     }
 
     @Override
@@ -323,7 +327,8 @@ public final class SpearOfAresEntity extends ThrownTrident {
                 // Prevents invulnerability window from taking effect, so the damage on collision is applied properly
                 final int previousDamageCooldownTime = entity.damageCooldownTime;
                 entity.damageCooldownTime = 0;
-                if (!entity.hurtServer(level, damageSource, OlympusConfig.INSTANCE.aresSpearWallImpactDamage.get().floatValue())) {
+                if (!AbilityTargets.allowed(currentOwner, entity, OlympusConfig.INSTANCE.spearFriendlyFire)
+                        || !entity.hurtServer(level, damageSource, OlympusConfig.INSTANCE.aresSpearWallImpactDamage.get().floatValue())) {
                     entity.damageCooldownTime = previousDamageCooldownTime;
                     continue;
                 }

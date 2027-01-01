@@ -7,6 +7,7 @@ import dev.xylonity.olympus.common.worldgen.structure.CelestialParthenonStructur
 import dev.xylonity.olympus.common.worldgen.structure.DryLandStructure;
 import dev.xylonity.olympus.common.worldgen.structure.SpartanBarracksStructure;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
@@ -14,6 +15,10 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class OlympusStructureTypes {
+
+    public static final DeferredRegister<TicketType> TICKETS = DeferredRegister.create(Registries.TICKET_TYPE, Olympus.MOD_ID);
+    public static final DeferredHolder<TicketType, TicketType> DUNGEON_RESET =
+            TICKETS.register("dungeon_reset", () -> new TicketType(0L, TicketType.FLAG_LOADING));
 
     public static final DeferredRegister<StructureType<?>> STRUCTURE_TYPES = DeferredRegister.create(Registries.STRUCTURE_TYPE, Olympus.MOD_ID);
 

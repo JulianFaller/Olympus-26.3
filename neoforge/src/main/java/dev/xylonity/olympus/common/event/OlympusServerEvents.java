@@ -1,6 +1,13 @@
 package dev.xylonity.olympus.common.event;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.network.payload.DamageNumberPayload;
+import dev.xylonity.olympus.network.payload.DamageNumberPayload.Kind;
+import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import dev.xylonity.olympus.common.effect.InvisibilityOfHadesEffect;
 import dev.xylonity.olympus.common.entity.HydraEntity;
 import dev.xylonity.olympus.common.entity.SirenEntity;
@@ -256,7 +263,7 @@ public final class OlympusServerEvents {
                 || !event.getBlocked() || event.getBlockedDamage() <= 0
                 || !player.getUseItem().is(OlympusItems.AEGIS_SHIELD.get())
                 || !(event.getDamageSource().getDirectEntity() instanceof Mob attacker)
-                || !MedusaHeadItem.canPetrify(player, attacker)) return;
+                || !MedusaHeadItem.canPetrify(player, attacker, true)) return;
 
         long now = player.level().getGameTime();
         if (now < player.getData(OlympusAttachments.AEGIS_READY_AT)) return;
@@ -586,8 +593,78 @@ public final class OlympusServerEvents {
         }
     }
 
+    public static boolean crossesWarningThreshold(int max, int damage, int nextDamage) {
+        return nextDamage < max && 10L * (max - nextDamage) < max && 10L * (max - damage) >= max;
+    }
+
+    public static void warnDurability(ServerPlayer player, ItemStack stack, int damage) {
+        if (crossesWarningThreshold(stack.getMaxDamage(), stack.getDamageValue(), damage)
+                && Olympus.MOD_ID.equals(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace())) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("olympus.wear", stack.getHoverName()), true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void channeling(net.neoforged.neoforge.event.entity.EntityStruckByLightningEvent event) {
+        var bolt = event.getLightning();
+        if (bolt.getPersistentData().getBooleanOr("olympus:channeling", false) && bolt.getCause() != null
+                && !AbilityTargets.allowed(bolt.getCause(), event.getEntity(), OlympusConfig.INSTANCE.channelingFriendlyFire)) {
+            event.setCanceled(true);
+        }
+    }
+
+    private record Critical(int target, int tick) {}
+    private static final java.util.Map<ServerPlayer, Critical> CRITICAL = new java.util.WeakHashMap<>();
+
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void critical(CriticalHitEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (event.isCriticalHit()) CRITICAL.put(player, new Critical(event.getTarget().getId(), player.tickCount));
+            else CRITICAL.remove(player);
+        }
+    }
+
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void healing(LivingHealEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof FakePlayer) && player.isAlive()) {
+            float amount = Math.min(event.getAmount(), player.getMaxHealth() - player.getHealth());
+            if (amount > 0) PacketDistributor.sendToPlayer(player, new DamageNumberPayload(amount, true, Kind.HEAL));
+        }
+    }
+
     @SubscribeEvent
     public static void onLivingDamagePost(final LivingDamageEvent.Post event) {
+        if (event.getHealthDamage() > 0) {
+            var damage = event.getSource();
+            Kind kind = Kind.NORMAL;
+            if (damage.is(OlympusDamageTypes.LIGHTNING) || damage.is(DamageTypes.LIGHTNING_BOLT)) {
+                kind = Kind.LIGHTNING;
+            } else if ((damage.is(DamageTypeTags.IS_PLAYER_ATTACK) || damage.is(DamageTypes.SPEAR))
+                    && damage.getDirectEntity() instanceof ServerPlayer attacker) {
+                var pending = CRITICAL.get(attacker);
+                if (pending != null) {
+                    if (pending.target() == event.getEntity().getId() && pending.tick() == attacker.tickCount) {
+                        CRITICAL.remove(attacker);
+                        kind = Kind.CRITICAL;
+                    } else if (pending.tick() != attacker.tickCount) {
+                        CRITICAL.remove(attacker);
+                    }
+                }
+            }
+            if (event.getEntity() instanceof ServerPlayer target && !(target instanceof FakePlayer)) {
+                PacketDistributor.sendToPlayer(target, new DamageNumberPayload(event.getHealthDamage(), true, kind));
+            }
+            if (event.getSource().getEntity() instanceof ServerPlayer source && source != event.getEntity()
+                    && !(source instanceof FakePlayer)) {
+                PacketDistributor.sendToPlayer(source, new DamageNumberPayload(event.getHealthDamage(), false, kind));
+            }
+        }
+        if (event.getHealthDamage() > 0 && event.getSource().getEntity() instanceof LivingEntity attacker
+                && attacker != event.getEntity()) {
+            long until = event.getEntity().level().getGameTime() + 100L;
+            if (attacker instanceof ServerPlayer source) source.setData(OlympusAttachments.HUD_COMBAT_UNTIL, until);
+            if (event.getEntity() instanceof ServerPlayer target) target.setData(OlympusAttachments.HUD_COMBAT_UNTIL, until);
+        }
         if (!(event.getSource().getEntity() instanceof ServerPlayer player)) {
             return;
         }
@@ -597,10 +674,7 @@ public final class OlympusServerEvents {
             InvisibilityOfHadesEffect.shortenAfterAttack(player);
         }
 
-        // Bracers of zeus lightning bolt
-        if (event.getEntity() instanceof Mob target) {
-            BracersOfZeusItem.tryActivateAbility(target, player, event.getSource(), event.getHealthDamage());
-        }
+        BracersOfZeusItem.tryActivateAbility(event.getEntity(), player, event.getSource(), event.getHealthDamage());
 
     }
 

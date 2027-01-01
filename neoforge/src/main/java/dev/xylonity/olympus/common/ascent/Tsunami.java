@@ -1,12 +1,14 @@
 package dev.xylonity.olympus.common.ascent;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.network.payload.TsunamiPayload;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -42,7 +44,7 @@ public final class Tsunami {
         double range = from.distanceTo(clip(from, end).getLocation());
         wave = new TsunamiPayload(origin, forward, range);
         PacketDistributor.sendToPlayersNear(level, null, origin.x, origin.y, origin.z, 64 + range, wave);
-        level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_SPLASH_HIGH_SPEED, SoundSource.PLAYERS, 2, 0.6F);
+        level.playSound(null, player.blockPosition(), OlympusSounds.WAVE.get(), SoundSource.PLAYERS, 2, 0.6F);
     }
 
     private HitResult clip(Vec3 from, Vec3 end) {
@@ -70,7 +72,8 @@ public final class Tsunami {
         Vec3 center = wave.origin().add(wave.forward().scale(distance));
         AABB area = new AABB(center.add(0, -0.5, 0), center.add(0, wave.height(distance), 0)).inflate(width, 0, width);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, area)) {
-            if (!(mob instanceof Enemy) || !mob.isAlive() || (caster != null && mob.isAlliedTo(caster))
+            if (!(mob instanceof Enemy) || !mob.isAlive() || (caster != null
+                    && !AbilityTargets.allowed(caster, mob, OlympusConfig.INSTANCE.tsunamiFriendlyFire))
                     || BidentMinionAbility.isMinion(mob) || hit.contains(mob.getUUID())) continue;
             Vec3 offset = mob.position().subtract(wave.origin());
             double along = offset.dot(wave.forward());
@@ -89,7 +92,7 @@ public final class Tsunami {
             level.sendParticles(ParticleTypes.SPLASH, mob.getX(), mob.getY() + 1, mob.getZ(), 45, 0.7, 0.8, 0.7, 0.2);
         }
         if (distance < wave.range()) return true;
-        level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_SPLASH, SoundSource.PLAYERS, 2, 0.7F);
+        level.playSound(null, center.x, center.y, center.z, OlympusSounds.SPLASH.get(), SoundSource.PLAYERS, 2, 0.7F);
         return false;
     }
 }

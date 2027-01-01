@@ -56,6 +56,12 @@ import dev.xylonity.olympus.network.payload.CameraShakePayload;
 import dev.xylonity.olympus.registry.OlympusRenderTypes;
 import dev.xylonity.olympus.registry.OlympusEntities;
 import dev.xylonity.olympus.network.payload.LightningBoltPayload;
+import dev.xylonity.olympus.network.payload.DamageNumberPayload;
+import dev.xylonity.olympus.network.payload.ChestLocksPayload;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
+import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import dev.xylonity.olympus.network.payload.LyreMusicPayload;
 import dev.xylonity.olympus.network.payload.HermesJumpPayload;
 import dev.xylonity.olympus.network.payload.PoseidonBoostPayload;
@@ -123,6 +129,7 @@ public final class OlympusClientEvents {
         if (event.getEntity() == null) return;
         var stack = event.getItemStack();
         var tips = event.getToolTip();
+        AscentHud.relicTooltip(event.getEntity(), stack, tips);
         if (stack.is(OlympusItems.EAGLE_EYE_OF_ZEUS.get())) {
             var config = OlympusConfig.INSTANCE;
             tips.add(Component.translatable("ascent.eagle_eye_of_zeus.tip", config.eagleEyeRadius.get()));
@@ -144,14 +151,7 @@ public final class OlympusClientEvents {
             tips.add(Component.translatable("olympus.icarus.tip", OlympusConfig.INSTANCE.icarusHeatHeight.get()));
             tips.add(Component.translatable("olympus.icarus.warning").withStyle(net.minecraft.ChatFormatting.RED));
         }
-        if (!OlympusConfig.INSTANCE.synergiesEnabled.get()) return;
-        if (stack.is(OlympusItems.SPEAR_OF_ARES.get())) {
-            tips.add(Component.translatable("olympus.set.ares"));
-        } else if (stack.is(OlympusItems.HADES_BIDENT.get())) {
-            tips.add(Component.translatable("olympus.set.hades"));
-        } else if (stack.is(OlympusItems.ICARUS_WINGS.get())) {
-            tips.add(Component.translatable("olympus.set.hermes"));
-        }
+        SetTooltip.append(event.getEntity(), stack, tips);
     }
 
 
@@ -231,10 +231,11 @@ public final class OlympusClientEvents {
 
     @SubscribeEvent
     public static void registerGuiLayers(final RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.EXPERIENCE_LEVEL, Olympus.of("ascent_status"), AscentHud::draw);
         event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Olympus.of("hades_screen_filter"),
             (guiGraphics, ignoredDeltaTracker) -> {
                 final Minecraft minecraft = Minecraft.getInstance();
-                if (minecraft.player == null || !minecraft.player.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES)) {
+                if (!HudLayout.hadesFilter || minecraft.player == null || !minecraft.player.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES)) {
                     return;
                 }
 
@@ -305,18 +306,20 @@ public final class OlympusClientEvents {
 
     @SubscribeEvent
     public static void registerClientPayloadHandlers(final RegisterClientPayloadHandlersEvent event) {
+        event.register(ChestLocksPayload.TYPE, (payload, context) -> context.enqueueWork(() -> ChestLocks.update(payload)));
+        event.register(DamageNumberPayload.TYPE, (payload, context) -> context.enqueueWork(() -> DamageNumbers.show(payload)));
         event.register(dev.xylonity.olympus.common.ascent.AscentView.TYPE, (payload, context) ->
                 context.enqueueWork(() -> AscentScreen.show(payload.state())));
-        event.register(CameraShakePayload.TYPE, (payload, _) ->
-                CameraShake.trigger(payload.origin(), payload.radius(), payload.strength(), payload.duration())
-        );
+        event.register(CameraShakePayload.TYPE, (payload, _) -> {
+            if (HudLayout.shake) CameraShake.trigger(payload.origin(), payload.radius(), payload.strength(), payload.duration());
+        });
         event.register(TsunamiPayload.TYPE, (payload, _) -> {
             var client = Minecraft.getInstance();
-            if (client.level != null) client.particleEngine.add(new TsunamiParticle(client.level, payload));
+            if (client.level != null && ClientPreferences.emit()) client.particleEngine.add(new TsunamiParticle(client.level, payload));
         });
         event.register(LightningBoltPayload.TYPE, (payload, _) -> {
             final Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft.level != null) {
+            if (minecraft.level != null && ClientPreferences.emit()) {
                 minecraft.particleEngine.add(new LightningBoltParticle(minecraft.level, payload.start(), payload.end(), payload.skyStrike()));
             }
 
@@ -373,6 +376,26 @@ public final class OlympusClientEvents {
 
     }
 
+    private static final FlightControl flight = new FlightControl();
+
+    @SubscribeEvent
+    public static void flightInput(MovementInputUpdateEvent event) {
+        var client = Minecraft.getInstance();
+        var player = event.getEntity();
+        if (player != client.player) return;
+        var input = event.getInput();
+        input.keyPresses = flight.update(input.keyPresses, ClientPreferences.toggleFlight && client.gui.screen() == null
+                && player.isAlive() && player.isFallFlying() && player.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get()));
+    }
+
+    @SubscribeEvent
+    public static void questMessage(ClientChatReceivedEvent.System event) {
+        if (ClientPreferences.questMessages || !(event.getMessage().getContents() instanceof TranslatableContents text)) return;
+        switch (text.getKey()) {
+            case "ascent.progress", "ascent.reward", "ascent.next" -> event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent
     private static void onHermesClientTick(final ClientTickEvent.Pre event) {
         final Minecraft minecraft = Minecraft.getInstance();
@@ -388,6 +411,7 @@ public final class OlympusClientEvents {
         final boolean jumpKeyDown = minecraft.options.keyJump.isDown();
         final boolean sneaking = minecraft.player.isShiftKeyDown();
         if (minecraft.gui.screen() == null && sneaking && jumpKeyDown && !poseidonBoostJumpKeyDown) {
+            AbilityCharge.onLaunchTriggered(minecraft.player);
             ClientPacketDistributor.sendToServer(PoseidonBoostPayload.INSTANCE);
         }
 
@@ -409,10 +433,10 @@ public final class OlympusClientEvents {
     @SubscribeEvent
     private static void onEntityJoinLevel(final EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof AbsorbedSoulEntity soul && event.getLevel() instanceof ClientLevel level) {
-            Minecraft.getInstance().particleEngine.add(new SoulTrailParticle(level, soul));
+            if (ClientPreferences.emit()) Minecraft.getInstance().particleEngine.add(new SoulTrailParticle(level, soul));
         }
         else if (event.getEntity() instanceof HarpyProjectileEntity projectile && event.getLevel() instanceof ClientLevel level) {
-            Minecraft.getInstance().particleEngine.add(new HarpyProjectileTrailParticle(level, projectile));
+            if (ClientPreferences.emit()) Minecraft.getInstance().particleEngine.add(new HarpyProjectileTrailParticle(level, projectile));
         }
 
     }
@@ -420,14 +444,25 @@ public final class OlympusClientEvents {
     @SubscribeEvent
     private static void onClientTick(final ClientTickEvent.Post event) {
         CameraShake.tick();
-
+        ChestLocks.tick();
         final Minecraft minecraft = Minecraft.getInstance();
+        var pilot = minecraft.player;
+        if (pilot == null || pilot != minecraft.getCameraEntity()) {
+            prevBank = bank = flight.updateRoll(0, false);
+        } else if (!minecraft.isPaused()) {
+            prevBank = bank;
+            boolean banking = ClientPreferences.bank && pilot.isFallFlying()
+                    && pilot.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get());
+            bank = banking ? flight.updateRoll(pilot.getYRot(), true) : flight.decayRoll();
+        }
+        AbilityCharge.tick(minecraft);
+        AscentHud.tickReadySound(minecraft);
         final boolean stunned = minecraft.getCameraEntity() instanceof LivingEntity livingEntity
                 && livingEntity.hasEffect(OlympusMobEffects.LIGHTNING_STUN);
         final Identifier currentEffect = minecraft.gameRenderer.spectatedEntityPostEffect();
 
         // Handles the screen post shader when the lightning stun effect is active
-        if (stunned) {
+        if (HudLayout.stunFilter && !ClientPreferences.reducedLightning && stunned) {
             if (!LIGHTNING_STUN_POST_EFFECT.equals(currentEffect)) {
                 minecraft.gameRenderer.setSpectatedEntityPostEffect(LIGHTNING_STUN_POST_EFFECT);
             }
@@ -441,16 +476,27 @@ public final class OlympusClientEvents {
 
     @SubscribeEvent
     private static void onClientLoggingOut(final ClientPlayerNetworkEvent.LoggingOut event) {
+        DiscoveryTitle.clear();
+        ChestLocks.clear();
+        AbilityCharge.clear();
+        AscentHud.clearReadySound();
+        flight.update(net.minecraft.world.entity.player.Input.EMPTY, false);
+        prevBank = bank = flight.updateRoll(0, false);
+        DamageNumbers.clear();
         LyreMusicSound.clear();
         CameraShake.clear();
     }
+
+    private static float prevBank;
+    private static float bank;
 
     @SubscribeEvent
     private static void onComputeCameraAngles(final ViewportEvent.ComputeCameraAngles event) {
         final Vec3 offsets = CameraShake.getOffsets(event.getPartialTick());
         event.setYaw(event.getYaw() + (float) offsets.x);
         event.setPitch(event.getPitch() + (float) offsets.y);
-        event.setRoll(event.getRoll() + (float) offsets.z);
+        float roll = net.minecraft.util.Mth.lerp((float) event.getPartialTick(), prevBank, bank);
+        event.setRoll(event.getRoll() + roll + (float) offsets.z);
     }
 
 }

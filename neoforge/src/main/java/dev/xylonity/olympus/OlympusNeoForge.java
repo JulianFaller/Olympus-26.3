@@ -32,6 +32,7 @@ public class OlympusNeoForge {
         OlympusMobEffects.MOB_EFFECTS.register(eventBus);
         OlympusParticles.PARTICLES.register(eventBus);
         OlympusSounds.SOUND_EVENTS.register(eventBus);
+        OlympusStructureTypes.TICKETS.register(eventBus);
         OlympusStructureTypes.STRUCTURE_TYPES.register(eventBus);
         OlympusStructureTypes.STRUCTURE_PLACEMENTS.register(eventBus);
 

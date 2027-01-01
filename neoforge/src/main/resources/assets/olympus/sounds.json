@@ -1,4 +1,21 @@
 {
+  "warning_heat": { "subtitle": "subtitles.block.note_block.note", "sounds": [{ "type": "event", "name": "minecraft:block.note_block.bell" }] },
+  "warning_ray": { "subtitle": "subtitles.entity.warden.sonic_charge", "sounds": [{ "type": "event", "name": "minecraft:entity.warden.sonic_charge" }] },
+  "warning_attack": { "subtitle": "subtitles.block.amethyst_block.resonate", "sounds": [{ "type": "event", "name": "minecraft:block.amethyst_block.resonate" }] },
+  "warning_fire": { "subtitle": "subtitles.item.firecharge.use", "sounds": [{ "type": "event", "name": "minecraft:item.firecharge.use" }] },
+  "warning_clock": { "subtitle": "subtitles.block.note_block.note", "sounds": [{ "type": "event", "name": "minecraft:block.note_block.hat" }] },
+  "shield": { "subtitle": "subtitles.item.totem.use", "sounds": [{ "type": "event", "name": "minecraft:item.totem.use" }] },
+  "sandals": { "subtitle": "subtitles.entity.breeze.wind_burst", "sounds": [{ "type": "event", "name": "minecraft:entity.breeze.wind_burst" }] },
+  "medusa": { "subtitle": "subtitles.block.generic.break", "sounds": [{ "type": "event", "name": "minecraft:block.amethyst_block.break" }] },
+  "thunder": { "subtitle": "subtitles.item.trident.thunder", "sounds": [{ "type": "event", "name": "minecraft:item.trident.thunder" }] },
+  "horn": { "subtitle": "subtitles.entity.horse.ambient", "sounds": [{ "type": "event", "name": "minecraft:entity.horse.ambient" }] },
+  "charge": { "subtitle": "subtitles.entity.evoker.cast_spell", "sounds": [{ "type": "event", "name": "minecraft:entity.evoker.cast_spell" }] },
+  "throw": { "subtitle": "subtitles.item.trident.throw", "sounds": [{ "type": "event", "name": "minecraft:item.trident.throw" }] },
+  "wave": { "subtitle": "subtitles.entity.generic.splash", "sounds": [{ "type": "event", "name": "minecraft:entity.player.splash.high_speed" }] },
+  "splash": { "subtitle": "subtitles.entity.generic.splash", "sounds": [{ "type": "event", "name": "minecraft:entity.player.splash" }] },
+  "return": { "subtitle": "subtitles.item.trident.return", "sounds": [{ "type": "event", "name": "minecraft:item.trident.return" }] },
+  "impact": { "subtitle": "subtitles.item.trident.hit", "sounds": [{ "type": "event", "name": "minecraft:item.trident.hit" }] },
+  "geyser": { "subtitle": "subtitles.entity.elder_guardian.hurt", "sounds": [{ "type": "event", "name": "minecraft:entity.elder_guardian.hurt" }] },
   "zeus_bracers_lightning_strike": {
     "subtitle": "subtitles.olympus.zeus_bracers_lightning_strike",
     "sounds": [

@@ -80,6 +80,7 @@ public class OlympusItems {
 
     public static final DeferredItem<SpawnEggItem> HARPY_SPAWN_EGG = ITEMS.registerItem("harpy_spawn_egg", SpawnEggItem::new, properties -> properties.spawnEgg(OlympusEntities.HARPY.get()));
     public static final DeferredItem<SpawnEggItem> ELITE_HARPY_SPAWN_EGG = ITEMS.registerItem("elite_harpy_spawn_egg", SpawnEggItem::new, properties -> properties.spawnEgg(OlympusEntities.ELITE_HARPY.get()));
+    public static final DeferredItem<Item> DUNGEON_KEY = ITEMS.registerSimpleItem("dungeon_key", properties -> properties.rarity(Rarity.RARE));
     public static final DeferredItem<Item> PARTHENON_KEY = ITEMS.registerSimpleItem("parthenon_key", properties -> properties.rarity(Rarity.RARE));
     public static final DeferredItem<BlockItem> PARTHENON_SPAWNER = ITEMS.registerSimpleBlockItem(OlympusBlocks.PARTHENON_SPAWNER);
     public static final DeferredItem<BlockItem> LOCKED_CHEST = ITEMS.registerSimpleBlockItem(OlympusBlocks.LOCKED_CHEST);

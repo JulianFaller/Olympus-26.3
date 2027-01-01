@@ -45,6 +45,7 @@ public final class OlympusCreativeModeTabs {
                         output.accept(OlympusItems.HARPY_SPAWN_EGG.get());
                         output.accept(OlympusItems.ELITE_HARPY_SPAWN_EGG.get());
                         output.accept(OlympusItems.PARTHENON_KEY.get());
+                        output.accept(OlympusItems.DUNGEON_KEY.get());
                         output.accept(OlympusItems.PARTHENON_SPAWNER.get());
                         output.accept(OlympusItems.LOCKED_CHEST.get());
                         output.accept(OlympusItems.PENTELIC_MARBLE.get());

@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.ascent;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.config.OlympusConfig;
@@ -21,6 +23,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -41,10 +44,13 @@ public final class Powers {
     private static final OlympusConfig CONFIG = OlympusConfig.INSTANCE;
     private static final AttributeModifier RAGE = new AttributeModifier(Olympus.of("rage"), 0.6, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
-    private static List<Mob> enemies(ServerPlayer player, int radius) {
-        return player.level().getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(radius),
-                mob -> mob instanceof Enemy && mob.isAlive() && !mob.isAlliedTo(player) && !BidentMinionAbility.isMinion(mob)
-                        && mob.distanceToSqr(player) <= radius * radius);
+    private static List<LivingEntity> enemies(ServerPlayer player, int radius, boolean storm) {
+        return player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(radius), target -> {
+            if (!target.isAlive() || target.distanceToSqr(player) > radius * radius) return false;
+            if (target instanceof ServerPlayer) return !storm && AbilityTargets.allowed(player, target, false);
+            return target instanceof Mob mob && mob instanceof Enemy && !BidentMinionAbility.isMinion(mob)
+                    && (storm ? AbilityTargets.allowed(player, mob, CONFIG.stormFriendlyFire) : !mob.isAlliedTo(player));
+        });
     }
 
     public static void bolt(ServerPlayer player, Vec3 end) {
@@ -78,7 +84,7 @@ public final class Powers {
         }
         if (elapsed % 20 != 0) return;
         var lightning = level.damageSources().source(OlympusDamageTypes.LIGHTNING, player);
-        for (var mob : enemies(player, radius)) {
+        for (var mob : enemies(player, radius, true)) {
             if (!player.hasLineOfSight(mob)) continue;
             bolt(player, mob.getEyePosition());
             mob.hurtServer(level, lightning, CONFIG.ultimateDamage.get());
@@ -91,10 +97,14 @@ public final class Powers {
         var stack = event.getItemStack();
         if (!stack.is(OlympusItems.EAGLE_EYE_OF_ZEUS.get())) return;
         if (!Relics.allowed(player, stack) || player.getCooldowns().isOnCooldown(stack)) return;
-        for (var mob : enemies(player, CONFIG.eagleEyeRadius.get())) {
-            mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, EAGLE_EYE_TICKS));
-            mob.setData(OlympusAttachments.EAGLE_EYE_UNTIL, player.level().getGameTime() + EAGLE_EYE_TICKS);
+        int marked = 0;
+        for (var target : enemies(player, CONFIG.eagleEyeRadius.get(), false)) {
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, EAGLE_EYE_TICKS));
+            if (!target.hasEffect(MobEffects.GLOWING)) continue;
+            marked++;
+            target.setData(OlympusAttachments.EAGLE_EYE_UNTIL, player.level().getGameTime() + EAGLE_EYE_TICKS);
         }
+        player.sendOverlayMessage(Component.translatable("ascent.marked", marked));
         player.getCooldowns().addCooldown(stack, CONFIG.relicCooldown.get() * 20);
     }
 
@@ -138,6 +148,7 @@ public final class Powers {
                     int durationTicks = CONFIG.hadesArmySeconds.get() * 20;
                     long expiresAt = now + durationTicks;
                     double[] radii = {2.2, 1.4, 0.7};
+                    var army = new CompoundTag();
                     int spawned = 0;
                     for (int i = 0; i < count; i++) {
                         var minion = EntityTypes.ZOMBIE.create(player.level(), EntitySpawnReason.MOB_SUMMONED);
@@ -161,8 +172,12 @@ public final class Powers {
                         minion.setCustomName(Component.translatable("ascent.guard"));
                         minion.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, durationTicks + 40, 0, true, false));
                         BidentMinionAbility.bindTemporary(minion, player, expiresAt);
-                        if (player.level().addFreshEntity(minion)) spawned++;
+                        if (player.level().addFreshEntity(minion)) {
+                            army.putBoolean(minion.getStringUUID(), true);
+                            spawned++;
+                        }
                     }
+                    if (spawned > 0) seat.put("army", army);
                     if (spawned == 0) {
                         player.sendSystemMessage(Component.translatable("ascent.space"));
                         return 0;

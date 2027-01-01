@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.item.ability;
 
+import dev.xylonity.olympus.common.event.AbilityTargets;
+
 import dev.xylonity.olympus.registry.OlympusEntities;
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.config.OlympusConfig;
@@ -60,6 +62,10 @@ public final class BidentMinionAbility {
         history.recent.put(player.getStringUUID(), recent);
         history.setCursor(player.getStringUUID(), recent.size() - 1);
         history.setDirty();
+    }
+
+    public static int activeCount(ServerPlayer player) {
+        return get(player.level().getServer()).activeCount(player.getStringUUID());
     }
 
     public static Result summon(ServerPlayer player) {
@@ -379,26 +385,27 @@ public final class BidentMinionAbility {
         var attacked = owner.getLastHurtMob();
         int attackedAge = owner.tickCount - owner.getLastHurtMobTimestamp();
         if (attacked != null && attackedAge >= 0 && attackedAge <= OWNER_TARGET_MEMORY_TICKS
-                && isValidMinionTarget(owner, attacked)) {
+                && isValidMinionTarget(mob, owner, attacked)) {
             return attacked;
         }
         var attacker = owner.getLastHurtByMob();
         int attackerAge = owner.tickCount - owner.getLastHurtByMobTimestamp();
         if (attacker != null && attackerAge >= 0 && attackerAge <= OWNER_TARGET_MEMORY_TICKS
-                && isValidMinionTarget(owner, attacker)) {
+                && isValidMinionTarget(mob, owner, attacker)) {
             return attacker;
         }
         return null;
     }
 
-    private static boolean isValidMinionTarget(ServerPlayer owner, @Nullable LivingEntity candidate) {
+    private static boolean isValidMinionTarget(Mob mob, ServerPlayer owner, @Nullable LivingEntity candidate) {
         if (candidate == null || !candidate.isAlive() || candidate == owner || candidate.level() != owner.level()) {
             return false;
         }
         if (candidate.isSpectator() || (candidate instanceof Player player && player.isCreative())) {
             return false;
         }
-        return !isAlliedEntity(owner, candidate);
+        var config = OlympusConfig.INSTANCE;
+        return AbilityTargets.allowed(owner, candidate, isCountedMinion(mob) ? config.bidentFriendlyFire : config.armyFriendlyFire);
     }
 
     private static List<Mob> collectLoadedCountedMinions(MinecraftServer server, String owner, History history) {

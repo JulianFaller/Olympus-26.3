@@ -51,6 +51,10 @@ public final class ParthenonSpawnerBlock extends BaseEntityBlock {
         final double x = pos.getX() + 0.5D + (random.nextDouble() - 0.5D) * 0.7D;
         final double y = pos.getY() + 0.35D + random.nextDouble() * 0.65D;
         final double z = pos.getZ() + 0.5D + (random.nextDouble() - 0.5D) * 0.7D;
+        if (level.isWaterAt(pos.above())) {
+            level.addParticle(ParticleTypes.BUBBLE, x, pos.getY() + 1.05, z, 0, 0.05, 0);
+            return;
+        }
         level.addParticle(ParticleTypes.SMOKE, x, y, z, 0, 0.015, 0);
         if (random.nextInt(3) == 0) {
             level.addParticle(ParticleTypes.SMALL_FLAME, x, y, z, 0, 0.01, 0);

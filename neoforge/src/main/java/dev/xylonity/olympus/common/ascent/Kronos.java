@@ -1,5 +1,7 @@
 package dev.xylonity.olympus.common.ascent;
 
+import dev.xylonity.olympus.common.event.BossHealth;
+
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -24,6 +26,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import dev.xylonity.olympus.registry.OlympusSounds;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.Difficulty;
@@ -282,12 +285,15 @@ public final class Kronos extends Monster implements GeoEntity {
     @Override
     public void tick() {
         super.tick();
-        if (!isAlive() || isNoAi()) return;
+        if (!isAlive() || isNoAi()) {
+            if (level() instanceof ServerLevel) bar.removeAllPlayers();
+            return;
+        }
         if (!(level() instanceof ServerLevel level)) {
             if (isDivine()) burningArmor();
             return;
         }
-        bar.setProgress(getHealth() / getMaxHealth());
+        BossHealth.update(bar, this, "kronos");
         if (tickCount % 10 == 0) {
             for (var player : level.players()) {
                 if (distanceToSqr(player) < 2500) bar.addPlayer(player);
@@ -388,7 +394,7 @@ public final class Kronos extends Monster implements GeoEntity {
         elapsed = 0;
         entityData.set(CAST, attack.ordinal());
         warn(level, attack == Attack.FRACTURE ? "ascent.dodge" : attack.warning);
-        playSound(attack == Attack.RAY ? SoundEvents.WARDEN_SONIC_CHARGE : SoundEvents.AMETHYST_BLOCK_RESONATE, 2, 0.65F);
+        playSound(attack == Attack.RAY ? OlympusSounds.WARNING_RAY.get() : OlympusSounds.WARNING_ATTACK.get(), 2, 0.65F);
     }
 
     private void markPlayers(ServerLevel level) {
@@ -417,7 +423,7 @@ public final class Kronos extends Monster implements GeoEntity {
         int warningTick = Math.min(20, Math.max(1, interval - 1));
         int remaining = interval - ++auraTicks;
         if (remaining > 0) {
-            if (remaining == warningTick) playSound(SoundEvents.FIRECHARGE_USE, 2, 0.65F);
+            if (remaining == warningTick) playSound(OlympusSounds.WARNING_FIRE.get(), 2, 0.65F);
             if (remaining % (remaining <= 20 ? 5 : 10) == 0) ring(level, position(), radius, ParticleTypes.SMALL_FLAME);
             return;
         }
@@ -562,7 +568,7 @@ public final class Kronos extends Monster implements GeoEntity {
     }
 
     private void clockFace(ServerLevel level) {
-        playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 2, 0.7F + (float) elapsed / Attack.STASIS.windup);
+        playSound(OlympusSounds.WARNING_CLOCK.get(), 2, 0.7F + (float) elapsed / Attack.STASIS.windup);
         ring(level, origin, CLOCK_INNER, GOLD);
         for (int i = 0; i < 12; i++) {
             Vec3 hour = facing.yRot(i * (float) Math.PI / 6);
