@@ -10,6 +10,8 @@ import dev.xylonity.olympus.registry.OlympusParticles;
 import dev.xylonity.olympus.network.payload.ChestLocksPayload;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.core.BlockPos;
@@ -250,7 +252,48 @@ public final class DungeonLoot extends SavedData {
     }
 
     public static void collect(ServerPlayer player) {
-        of(player.level()).deliver(player);
+        var data = of(player.level());
+        data.deliver(player);
+        if (!player.isAlive() || player.isSpectator()) return;
+        for (var stack : List.of(player.getMainHandItem(), player.getOffhandItem())) {
+            if (stack.is(OlympusItems.DUNGEON_KEY.get()) && data.showHydraChests(player, stack)) break;
+        }
+    }
+
+    private boolean showHydraChests(ServerPlayer player, ItemStack stack) {
+        var level = player.level();
+        var binding = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        var id = binding.getStringOr("site", "");
+        var hydra = Olympus.of("hydra_lair");
+        if (!id.startsWith(level.dimension().identifier() + "/" + hydra + "/")) return false;
+        var state = sites.getCompoundOrEmpty(id);
+        if (!state.contains("round") || !binding.getStringOr(KEY, "").equals(state.getStringOr("round", "") + "/" + player.getStringUUID())) return false;
+
+        var type = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).getValue(hydra);
+        if (type == null) return false;
+        var start = level.structureManager().getStructureAt(player.blockPosition(), type);
+        if (!start.isValid() || !id.equals(level.dimension().identifier() + "/" + hydra + "/" + start.getChunkPos().pack())
+                || start.getPieces().isEmpty() || !(start.getPieces().getFirst() instanceof PoolElementStructurePiece piece)) return false;
+        var template = level.getStructureTemplateManager().get(hydra).orElse(null);
+        var settings = new StructurePlaceSettings().setRotation(piece.getRotation());
+        if (template == null || !piece.getBoundingBox().equals(template.getBoundingBox(settings, piece.getPosition()))) return false;
+
+        var positions = new ArrayList<String>();
+        for (var marker : template.filterBlocks(piece.getPosition(), settings, OlympusBlocks.LOCKED_CHEST.get())) {
+            var pos = marker.pos();
+            if (!level.hasChunkAt(pos)) continue;
+            // Restore missing chests in existing lairs without overwriting builds or stored loot.
+            if (level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above())
+                    && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), net.minecraft.core.Direction.UP)) {
+                level.setBlockAndUpdate(pos, marker.state());
+            }
+            if (level.getBlockState(pos).is(OlympusBlocks.LOCKED_CHEST)) positions.add(pos.toShortString());
+        }
+        if (!positions.isEmpty()) {
+            player.sendOverlayMessage(Component.translatable("olympus.hydra.chests", String.join("  /  ", positions)));
+            return true;
+        }
+        return false;
     }
 
     private void deliver(ServerPlayer player) {

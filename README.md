@@ -66,14 +66,14 @@ Craft the Aegis with a Gorgon scale between two gold ingots in the top row, Medu
 ### Encounters in the Overworld
 
 - **Cursed hoplites** spawn on dark, open ground in groups of two or three. When nearby soldiers focus on the same enemy, their phalanx reduces frontal damage by 65%. Flank them, strike during a spear thrust or petrify a soldier to break the formation. Approach the courtyard spawner in the Spartan barracks to face two hoplites, then a captain with two guards. Look for level ground in plains, savannas, meadows and deserts. Find one with `/locate structure olympus:spartan_barracks`.
-- **The Hydra** lives in swamps and mangrove swamps. Find its arena with `/locate structure olympus:hydra_lair`. Dodge the marked venom pools and tail sweep. At 75%, 50% and 25% health it can lose a head. Burn the Hydra within five seconds to seal the wound or two heads grow back and the boss heals. Its last head stays attached. Both chests contain flint and steel. Surround a Hydra fang with eight arrows to craft eight Poison II arrows.
+- **The Hydra** lives in swamps and mangrove swamps. Find its arena with `/locate structure olympus:hydra_lair`. Dodge the marked venom pools and tail sweep. At 75%, 50% and 25% health it can lose a head. Burn the Hydra within five seconds to seal the wound or two heads grow back and the boss heals. Its last head stays attached. Hold the Hydra key inside the lair to see the coordinates of both side chests. Missing chests return at their original spots if the space is clear and the floor is intact. Both contain flint and steel. Surround a Hydra fang with eight arrows to craft eight Poison II arrows.
 - **Sirens** hunt in oceans and lure players into the water. Break line of sight or petrify the singer to escape. Poseidon’s crown protects against the song. Sneaking alone does not. Swim near the spawner in the sunken temple on the deep ocean floor to face two sirens, then three. Use `/locate structure olympus:sunken_temple` to find one.
 
 Structures generate in new chunks. Tune these encounters and the shield in the `[hoplites]`, `[hydra]`, `[siren]` and `[aegis]` sections of `olympus-server.toml`.
 
 ### Arena rematches
 
-Medusa, the Hydra, the Minotaur and the Hoplite Captain give a three-second warning before engaging. Boss bars show health and mark phase changes. Each defeated structure boss returns after ten Overworld days when its original spawn is loaded and clear. The sunken temple and Spartan barracks spawners recharge after ten Overworld days. Existing structures keep their original guards until an admin resets the dungeons. The Parthenon harpy waves reset after three Overworld days. Check **J → Gods → Boss returns** for remaining days at discovered locations in your current dimension. Reopen the journal to refresh the list.
+Medusa, the Hydra, the Minotaur and the Hoplite Captain give a three-second warning before engaging. Boss bars show health and mark phase changes. Each defeated structure boss returns after ten Overworld days when its original spawn is loaded and clear. The sunken temple and Spartan barracks spawners recharge after ten Overworld days. Existing structures keep their original guards until an admin resets the dungeons. The Parthenon harpy waves reset after three Overworld days. Open **J → Gods → Locations** to see discovered sites in your dimension, including ready dungeons and landmarks. Timers use Minecraft days and hours. Undiscovered cooldowns appear without coordinates. Approximate coordinates (≈) from older saves update on your next visit. Reopen the journal to refresh the list.
 
 ### Discoveries
 
@@ -89,11 +89,15 @@ This restores the six combat dungeons in place, keeping their rotation and layou
 
 Deal damage to a dungeon boss or its guards to earn a personal key and your own share of the boss drops. The key goes directly into your inventory. If your inventory is full or you disconnect, pending rewards wait for you in that dimension. Complete both waves in the sunken temple, Spartan barracks or Parthenon for the reward. Damage during either wave counts.
 
-Hold your key and use a locked chest. One key unlocks all chests at that site for you for this victory. Each chest rolls separately for each player. You can reopen it for leftovers after a restart. Collect your loot before the next respawn, when the locks reset and old keys expire. The Parthenon key can also be spent on Zeus’ offering. The three unguarded supply landmarks keep their one-time personal loot. Hoppers and deposits remain disabled.
+Hold your key and use a locked chest. One key unlocks all chests at that site for you for this victory. Each chest rolls separately for each player. Every combat dungeon chest includes one random artifact from the Parthenon pool, such as the sandals of Hermes. You can reopen it for leftovers after a restart. Collect your loot before the next respawn, when the locks reset and old keys expire. The Parthenon key can also be spent on Zeus’ offering. The three unguarded supply landmarks keep their one-time personal loot. Hoppers and deposits remain disabled.
 
 A chest has a 10% chance to roll an explorer map at each of four sites. Hermes’ waystation points to the labyrinth, the spring of Artemis to the Gorgon temple, the forge of Hephaestus to the Spartan barracks and the sunken temple to the Hydra lair. A map drops only if the search finds its destination.
 
 ### Overworld landmarks
+
+- **Forge of Hephaestus** — Right-click the golden anvil with a pickaxe in your main hand. Strike of Hephaestus mines a 3×3 plane parallel to the face you hit. Sneak to mine one block. Each extra block uses the normal harvest and durability rules. The forge recharges separately for each player after five Minecraft days. Existing forges upgrade the original damaged anvil on your next visit.
+- **Spring of Artemis** — Sneak in the central pool to gain two permanent hearts and 5% movement speed. The blessing survives death and can only be claimed once across all springs.
+- Check **J → Gods → Locations** for the forge cooldown or blessing status. Change the defaults in `[landmarks]` with `forgeCooldownDays`, `springHearts` and `springSpeedPercent`.
 
 These structures appear in newly generated chunks. Each has one supply chest with a separate loot table. Boss relics still require their encounters.
 

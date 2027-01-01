@@ -130,6 +130,9 @@ public final class OlympusClientEvents {
         var stack = event.getItemStack();
         var tips = event.getToolTip();
         AscentHud.relicTooltip(event.getEntity(), stack, tips);
+        if (dev.xylonity.olympus.common.event.DivineExcavation.enchanted(stack)) {
+            tips.add(Component.translatable("olympus.forge.tip").withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
         if (stack.is(OlympusItems.EAGLE_EYE_OF_ZEUS.get())) {
             var config = OlympusConfig.INSTANCE;
             tips.add(Component.translatable("ascent.eagle_eye_of_zeus.tip", config.eagleEyeRadius.get()));

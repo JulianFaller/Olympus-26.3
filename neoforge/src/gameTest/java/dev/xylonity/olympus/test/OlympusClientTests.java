@@ -969,15 +969,25 @@ public final class OlympusClientTests {
                 player.level().getEntity(titanId).discard();
                 player.removeData(OlympusAttachments.DISCOVERIES);
                 OlympusGameTests.discoveryFixture(player.level(), player.blockPosition());
+                // The copied test world may already contain a completed round at this chunk.
+                DungeonLoot.startWaves(player.level(), player.blockPosition(), "gorgon_temple");
                 player.getInventory().clearContent();
                 player.getInventory().setSelectedSlot(0);
                 treasure = player.blockPosition().south(3);
+                player.level().setBlockAndUpdate(treasure.west(), OlympusBlocks.DIVINE_ANVIL.get().defaultBlockState());
                 for (var pos : List.of(treasure, treasure.east())) {
                     player.level().setBlockAndUpdate(pos, OlympusBlocks.LOCKED_CHEST.get().defaultBlockState());
                 }
             });
         }
         if (worldTicks == 1305) {
+            check(client.level.getBlockState(treasure.west()).is(OlympusBlocks.DIVINE_ANVIL), "Divine anvil reaches client");
+            var pick = new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE);
+            pick.enchant(client.level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .getOrThrow(dev.xylonity.olympus.common.event.DivineExcavation.KEY), 1);
+            check(dev.xylonity.olympus.common.event.DivineExcavation.enchanted(pick)
+                    && net.minecraft.network.chat.Component.translatable("olympus.forge.tip").getString().contains("3×3"),
+                    "Client recognizes divine pickaxe enchantment and translated mining hint");
             check(!client.level.getBlockState(treasure).getValue(LockedChestBlock.UNLOCKED), "Lock before key use");
             check(dev.xylonity.olympus.client.DiscoveryTitle.visible(), "Discovered structure shows a title");
             net.minecraft.client.Screenshot.grab(client.gameDirectory, "discovery.png",
@@ -1003,12 +1013,41 @@ public final class OlympusClientTests {
                 OlympusGameTests.discoveryFixture(level, player.blockPosition().north(9), "celestial_parthenon");
                 dev.xylonity.olympus.common.event.StructureDiscoveries.discover(player);
                 dev.xylonity.olympus.common.event.BossReturns.wavesCleared(level, temple, "celestial_parthenon", 72000L);
+                var seen = player.getData(OlympusAttachments.DISCOVERIES);
+                String prefix = level.dimension().identifier() + "/olympus:";
+                seen.putLong(prefix + "hydra_lair/42", player.blockPosition().east(672).asLong());
+                seen.putLong(prefix + "artemis_spring/43", player.blockPosition().west(688).asLong());
+                seen.putLong(prefix + "hephaestus_forge/46", player.blockPosition().west(736).asLong());
+                var rewards = player.getData(OlympusAttachments.LANDMARK_REWARDS);
+                rewards.putBoolean("artemis_spring", true);
+                rewards.putLong(prefix + "hephaestus_forge/46", level.getOverworldClockTime() + 120000);
+                seen.putLong(prefix + "spartan_barracks/44", player.blockPosition().north(704).asLong());
+                seen.putLong(prefix + "sunken_temple/45", player.blockPosition().south(720).asLong());
             });
         }
         if (worldTicks == 1320) client.player.connection.sendCommand("olympus");
         if (worldTicks == 1340) {
             pressJournalButton(client, "ascent.roster");
             pressJournalButton(client, "olympus.arena.title");
+        }
+        if (worldTicks == 1345) {
+            var journal = client.gui.screen();
+            var list = journal.children().stream().filter(net.minecraft.client.gui.components.AbstractScrollArea.class::isInstance)
+                    .map(net.minecraft.client.gui.components.AbstractScrollArea.class::cast).findFirst().orElseThrow();
+            int x = journal.width / 2, y = journal.height / 2;
+            check(list.maxScrollAmount() > 0 && list.scrollAmount() == 0, "Locations start at the top");
+            check(journal.mouseScrolled(x, y, 0, -0.5) && list.scrollAmount() > 0
+                    && list.scrollAmount() < list.maxScrollAmount(), "Partial wheel scroll in locations");
+            journal.mouseScrolled(x, y, 0, 100);
+            var left = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+            int bar = list.getRight() - 2;
+            journal.mouseClicked(new MouseButtonEvent(bar, list.getY() + 3, left), false);
+            var bottom = new MouseButtonEvent(bar, list.getBottom() + 1, left);
+            check(journal.mouseDragged(bottom, 0, list.getHeight()) && list.scrollAmount() == list.maxScrollAmount(),
+                    "Drag location scrollbar to last entry");
+            journal.mouseReleased(bottom);
+            journal.mouseScrolled(x, y, 0, 100);
+            check(list.scrollAmount() == 0, "Locations clamp at the top");
         }
         if (worldTicks == 1350) {
             net.minecraft.client.Screenshot.grab(client.gameDirectory, "boss-returns.png",

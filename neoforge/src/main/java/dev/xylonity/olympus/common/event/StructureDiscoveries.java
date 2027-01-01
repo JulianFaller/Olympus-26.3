@@ -5,6 +5,7 @@ import dev.xylonity.olympus.common.ascent.AscentView;
 import dev.xylonity.olympus.registry.OlympusAttachments;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.LongTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -40,8 +41,11 @@ public final class StructureDiscoveries {
             // All pieces of one structure share the same origin chunk, even across chunk borders.
             var seen = player.getData(OlympusAttachments.DISCOVERIES);
             String key = level.dimension().identifier() + "/" + id + "/" + start.getChunkPos().pack();
-            if (seen.contains(key)) continue;
-            seen.putBoolean(key, true);
+            boolean firstVisit = !seen.contains(key);
+            LandmarkRewards.visit(player, id.getPath(), start, firstVisit);
+            if (seen.get(key) instanceof LongTag) continue;
+            seen.putLong(key, start.getBoundingBox().getCenter().asLong());
+            if (!firstVisit) continue;
             var view = new CompoundTag();
             view.putString("discovery", id.getPath());
             PacketDistributor.sendToPlayer(player, new AscentView(view));

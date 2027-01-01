@@ -213,7 +213,18 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue kronosStasisTicks;
     public final ModConfigSpec.DoubleValue kronosStormDamageMultiplier;
 
+    public final ModConfigSpec.IntValue forgeCooldownDays;
+    public final ModConfigSpec.IntValue springHearts;
+    public final ModConfigSpec.IntValue springSpeedPercent;
+
     private OlympusConfig(final ModConfigSpec.Builder builder) {
+        builder.push("landmarks");
+        forgeCooldownDays = builder.comment("Minecraft days between enchantments per player and forge.")
+                .defineInRange("forgeCooldownDays", 5, 0, 365);
+        springHearts = builder.defineInRange("springHearts", 2, 0, 50);
+        springSpeedPercent = builder.defineInRange("springSpeedPercent", 5, 0, 100);
+        builder.pop();
+
         builder.push("ascent");
         creativeRelics = builder.comment("Allow Creative players to use relics without a seal or quest progress.")
                 .define("creativeRelics", false);

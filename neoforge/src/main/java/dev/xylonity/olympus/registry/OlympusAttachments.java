@@ -17,6 +17,10 @@ public final class OlympusAttachments {
             ATTACHMENTS.register("discoveries", () -> AttachmentType.builder(() -> new CompoundTag())
                     .serialize(CompoundTag.CODEC.fieldOf("sites"), sites -> !sites.isEmpty()).copyOnDeath().build());
 
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<CompoundTag>> LANDMARK_REWARDS =
+            ATTACHMENTS.register("landmark_rewards", () -> AttachmentType.builder(() -> new CompoundTag())
+                    .serialize(CompoundTag.CODEC.fieldOf("rewards"), rewards -> !rewards.isEmpty()).copyOnDeath().build());
+
     public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> HUD_COMBAT_UNTIL =
             ATTACHMENTS.register("hud_combat_until", () -> AttachmentType.builder(() -> 0L).build());
 

@@ -4,10 +4,18 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.ascent.God;
 import dev.xylonity.olympus.config.OlympusConfig;
+import dev.xylonity.olympus.registry.OlympusItems;
+import net.minecraft.core.BlockPos;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.narration.NarratedElementType;
+import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -33,7 +41,7 @@ public final class AscentScreen extends Screen {
     private final CompoundTag roster;
     private boolean overview;
     private boolean bosses;
-    private int bossPage;
+    private List<Place> places = List.of();
     private final God god;
     private final int step;
     private God pending;
@@ -135,21 +143,19 @@ public final class AscentScreen extends Screen {
     @Override
     protected void init() {
         if (overview) {
-            button(-114, 67, 96, Component.translatable("gui.back"), this::onClose);
+            button(bosses ? -48 : -114, 67, 96, Component.translatable("gui.back"), this::onClose);
             if (!bosses) {
                 button(18, 67, 96, Component.translatable("olympus.arena.title"), () -> {
                     bosses = true;
+                    var entries = state.getCompoundOrEmpty("returns");
+                    places = entries.keySet().stream().map(entries::getCompoundOrEmpty).map(Place::from)
+                            .sorted(Comparator.comparing(Place::unknown).thenComparing(p -> p.name().getString())
+                                    .thenComparing(p -> p.location().getString()).thenComparingLong(Place::ready))
+                            .toList();
                     rebuildWidgets();
                 });
             } else {
-                button(30, 67, 36, Component.literal("‹"), () -> {
-                    bossPage--;
-                    rebuildWidgets();
-                }).active = bossPage > 0;
-                button(78, 67, 36, Component.literal("›"), () -> {
-                    bossPage++;
-                    rebuildWidgets();
-                }).active = (bossPage + 1) * 5 < state.getCompoundOrEmpty("returns").size();
+                addRenderableWidget(new PlaceList(width / 2 - 136, height / 2 - 71));
             }
             return;
         }
@@ -254,25 +260,98 @@ public final class AscentScreen extends Screen {
                 trial.total(), item.getDefaultInstance().getHoverName())));
     }
 
+    private record Place(Component name, Component location, ItemStack icon, long ready, boolean unknown, boolean blessed) {
+        static Place from(CompoundTag entry) {
+            String id = entry.getStringOr("dungeon", "");
+            var icon = switch (id) {
+                case "celestial_parthenon" -> OlympusItems.PARTHENON_KEY;
+                case "gorgon_temple" -> OlympusItems.GORGON_SCALE;
+                case "minotaur_labyrinth" -> OlympusItems.MINOTAUR_HORN;
+                case "hydra_lair" -> OlympusItems.HYDRA_FANG;
+                case "spartan_barracks" -> OlympusItems.ARES_HELMET;
+                case "sunken_temple" -> OlympusItems.POSEIDON_CROWN;
+                case "artemis_spring" -> OlympusItems.BOW_OF_ARTEMIS;
+                case "hephaestus_forge" -> OlympusItems.INSTRUMENTS_OF_HEPHAESTUS;
+                case "hermes_waystation" -> OlympusItems.HERMES_SANDALS;
+                default -> OlympusItems.DUNGEON_KEY;
+            };
+            boolean unknown = !entry.contains("home");
+            var pos = BlockPos.of(entry.getLongOr("home", 0));
+            String prefix = entry.getBooleanOr("approximate", false) ? "≈ " : "";
+            var location = unknown ? Component.translatable("olympus.arena.unknown")
+                    : Component.literal(prefix + "X " + pos.getX() + "   Z " + pos.getZ());
+            return new Place(Component.translatable("structure.olympus." + id), location,
+                    icon.get().getDefaultInstance(), entry.getLongOr("ready", -1), unknown, entry.getBooleanOr("blessed", false));
+        }
+
+        Component status(long now) {
+            if (blessed) return Component.translatable("olympus.spring.blessed");
+            if (ready < 0) return Component.translatable("olympus.arena.landmark");
+            if (ready <= now) return Component.translatable("olympus.arena.ready");
+            long hours = (ready - now + 999) / 1000;
+            return hours < 24 ? Component.translatable("olympus.arena.hours", hours)
+                    : Component.translatable("olympus.arena.time", hours / 24, hours % 24);
+        }
+    }
+
     private void drawBosses(GuiGraphicsExtractor g, int x, int y) {
-        g.centeredText(font, Component.translatable("olympus.arena.title"), x, y - 84, GOLD);
-        var entries = state.getCompoundOrEmpty("returns");
-        var keys = entries.keySet().stream().sorted().skip(bossPage * 5L).limit(5).toList();
-        if (keys.isEmpty()) g.centeredText(font, Component.translatable("olympus.arena.empty"), x, y, 0xffafbed3);
-        int row = y - 63;
-        for (String key : keys) {
-            var entry = entries.getCompoundOrEmpty(key);
-            var pos = net.minecraft.core.BlockPos.of(entry.getLongOr("home", 0));
-            long ticks = entry.getLongOr("ready", 0) - minecraft.level.getOverworldClockTime();
-            var name = entry.contains("temple")
-                    ? Component.translatable("structure.olympus." + entry.getStringOr("dungeon", "celestial_parthenon"))
-                    : BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(entry.getStringOr("boss", ""))).getDescription();
-            g.text(font, name, x - 126, row, GOLD);
-            g.text(font, "X " + pos.getX() + "  Z " + pos.getZ(), x - 126, row + 11, 0xffafbed3);
-            var time = ticks > 0 ? Component.translatable("olympus.arena.time", (ticks + 23999) / 24000)
-                    : Component.translatable("olympus.arena.ready");
-            g.text(font, time, x + 126 - font.width(time), row + 11, 0xff8adbaa);
-            row += 25;
+        g.text(font, Component.translatable("olympus.arena.title"), x - 133, y - 86, GOLD);
+        var count = Component.translatable("olympus.arena.count", places.stream().filter(p -> !p.unknown()).count());
+        g.text(font, count, x + 133 - font.width(count), y - 86, 0xffafbed3);
+        if (places.isEmpty()) {
+            g.centeredText(font, Component.translatable("olympus.arena.empty"), x, y, 0xffafbed3);
+        }
+    }
+
+    private final class PlaceList extends AbstractScrollArea {
+        private static final int ROW_HEIGHT = 27;
+
+        PlaceList(int x, int y) {
+            super(x, y, 275, 5 * ROW_HEIGHT - 2, Component.translatable("olympus.arena.title"), defaultSettings(ROW_HEIGHT));
+        }
+
+        @Override
+        protected int contentHeight() {
+            return Math.max(0, places.size() * ROW_HEIGHT - 2);
+        }
+
+        @Override
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            return updateScrolling(event);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput output) {
+            output.add(NarratedElementType.TITLE, getMessage());
+        }
+
+        @Override
+        protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+            if (places.isEmpty()) return;
+            int offset = (int) scrollAmount();
+            int right = scrollable() ? scrollBarX() - 3 : getRight() - 3;
+            long now = minecraft.level.getOverworldClockTime();
+            g.enableScissor(getX(), getY(), right, getBottom());
+            for (int i = offset / ROW_HEIGHT; i < places.size(); i++) {
+                int row = getY() + i * ROW_HEIGHT - offset;
+                if (row >= getBottom()) break;
+                drawPlace(g, places.get(i), getX() + 136, right, row, now);
+            }
+            g.disableScissor();
+            if (scrollable()) extractScrollbar(g, mouseX, mouseY);
+        }
+
+        private void drawPlace(GuiGraphicsExtractor g, Place place, int x, int right, int row, long now) {
+            int color = place.ready() < 0 ? 0xff94c9ff : place.ready() > now ? GOLD : 0xff8adbaa;
+            g.fill(x - 136, row, right, row + 25, 0xff111929);
+            g.fill(x - 136, row, x - 134, row + 25, color);
+            g.item(place.icon(), x - 129, row + 4);
+            g.text(font, place.name(), x - 106, row + 3, 0xffecf1f8);
+            g.text(font, place.location(), x - 106, row + 14, 0xff9caec8);
+            var status = place.status(now);
+            int width = font.width(status);
+            g.fill(right - 16 - width, row + 5, right - 6, row + 20, 0x24000000 | (color & 0xffffff));
+            g.text(font, status, right - 11 - width, row + 9, color);
         }
     }
 

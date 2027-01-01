@@ -2,6 +2,7 @@ package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.block.AirCloudBlock;
+import dev.xylonity.olympus.common.block.DivineAnvilBlock;
 import dev.xylonity.olympus.common.block.ClimbingRoseBlock;
 import dev.xylonity.olympus.common.block.OlympusStairBlock;
 import dev.xylonity.olympus.common.block.PentelicMarbleColumnBlock;
@@ -22,6 +23,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class OlympusBlocks {
 
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Olympus.MOD_ID);
+
+    public static final DeferredBlock<DivineAnvilBlock> DIVINE_ANVIL = BLOCKS.registerBlock("divine_anvil", DivineAnvilBlock::new,
+            properties -> properties.mapColor(MapColor.GOLD).sound(SoundType.ANVIL).strength(-1.0F, 3600000.0F)
+                    .pushReaction(PushReaction.IMMOVEABLE).noLootTable().noOcclusion().lightLevel(state -> 9));
 
     public static final DeferredBlock<PoppyOfDemeterBlock> POPPY_OF_DEMETER = BLOCKS.registerBlock("poppy_of_demeter", PoppyOfDemeterBlock::new,
             properties -> properties

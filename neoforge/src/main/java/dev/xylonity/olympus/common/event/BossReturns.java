@@ -10,6 +10,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.LongTag;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -163,11 +165,53 @@ public final class BossReturns extends SavedData {
         var level = player.level();
         var data = level.getDataStorage().computeIfAbsent(TYPE);
         long now = level.getOverworldClockTime();
+        String prefix = level.dimension().identifier() + "/" + Olympus.MOD_ID + ":";
+        // Discoveries outlive the respawn queue, including after a dungeon reset.
+        for (String id : seen.keySet()) {
+            if (!id.startsWith(prefix)) continue;
+            int split = id.lastIndexOf('/');
+            if (split <= prefix.length()) continue;
+            String name = id.substring(prefix.length(), split);
+            var entry = new CompoundTag();
+            entry.putString("dungeon", name);
+            if (seen.get(id) instanceof LongTag center) {
+                entry.putLong("home", center.value());
+            } else {
+                // Older saves recorded only a flag and the structure's origin chunk.
+                try {
+                    var chunk = ChunkPos.unpack(Long.parseLong(id.substring(split + 1)));
+                    entry.putLong("home", chunk.getMiddleBlockPosition(0).asLong());
+                    entry.putBoolean("approximate", true);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+            }
+            if (DungeonLoot.DUNGEONS.contains(name)) entry.putLong("ready", 0L);
+            else LandmarkRewards.journal(player, name, id, entry);
+            result.put(id, entry);
+        }
         for (String key : data.pending.keySet()) {
-            var entry = data.pending.getCompoundOrEmpty(key);
-            if (!entry.contains("ready") || !seen.contains(entry.getStringOr("discovery", key))) continue;
-            data.readyTime(entry, now);
-            result.put(key, entry.copy());
+            var pending = data.pending.getCompoundOrEmpty(key);
+            if (!pending.contains("ready")) continue;
+            long ready = data.readyTime(pending, now);
+            String id = pending.getStringOr("discovery", key);
+            if (result.contains(id)) {
+                var entry = result.getCompoundOrEmpty(id);
+                entry.putLong("ready", ready);
+                if (entry.contains("approximate") && pending.contains("home")) {
+                    entry.putLong("home", pending.getLongOr("home", 0));
+                    entry.remove("approximate");
+                }
+            } else if (ready > now) {
+                // Never send an undiscovered site's packed position or its saved key.
+                if (!pending.contains("temple") && (!key.startsWith(prefix) || key.lastIndexOf('/') <= prefix.length())) continue;
+                var summary = new CompoundTag();
+                String name = pending.contains("temple") ? pending.getStringOr("dungeon", "celestial_parthenon")
+                        : key.substring(prefix.length(), key.lastIndexOf('/'));
+                summary.putString("dungeon", name);
+                summary.putLong("ready", ready);
+                result.put("unknown/" + result.size(), summary);
+            }
         }
         return result;
     }
