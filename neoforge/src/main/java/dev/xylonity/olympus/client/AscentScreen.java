@@ -428,7 +428,7 @@ public final class AscentScreen extends Screen {
             if (index < 0 || index >= places.size()) return false;
             int row = getY() + index * ROW_HEIGHT - offset;
             Place place = places.get(index);
-            if (!place.unknown() && event.x() >= right - 16 && event.x() < right - 4
+            if (event.x() >= right - 16 && event.x() < right - 4
                     && event.y() >= row + 5 && event.y() < row + 20) {
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
                 state.getCompoundOrEmpty("returns").remove(place.key());
@@ -474,16 +474,14 @@ public final class AscentScreen extends Screen {
             g.text(font, place.location(), x - 106, row + 14, 0xff9caec8);
             var status = place.status(now);
             int width = font.width(status);
-            int pillRight = place.unknown() ? right - 6 : right - 20;
+            int pillRight = right - 20;
             g.fill(pillRight - 10 - width, row + 5, pillRight, row + 20, 0x24000000 | (color & 0xffffff));
             g.text(font, status, pillRight - 5 - width, row + 9, color);
-            if (!place.unknown()) {
-                int bx = right - 16, by = row + 5;
-                boolean hovered = mouseX >= bx && mouseX < bx + 12 && mouseY >= by && mouseY < by + 15
-                        && mouseY >= getY() && mouseY < getBottom();
-                if (hovered) g.fill(bx, by, bx + 12, by + 15, 0x44e05a5a);
-                g.centeredText(font, Component.literal("×"), bx + 6, row + 9, hovered ? 0xffff6b6b : 0xffb86b6b);
-            }
+            int bx = right - 16, by = row + 5;
+            boolean hovered = mouseX >= bx && mouseX < bx + 12 && mouseY >= by && mouseY < by + 15
+                    && mouseY >= getY() && mouseY < getBottom();
+            if (hovered) g.fill(bx, by, bx + 12, by + 15, 0x44e05a5a);
+            g.centeredText(font, Component.literal("×"), bx + 6, row + 9, hovered ? 0xffff6b6b : 0xffb86b6b);
         }
     }
 
@@ -570,6 +568,22 @@ public final class AscentScreen extends Screen {
         if (!trial.implemented()) return Component.translatable("ascent.pending");
         String target = trial.kind().equals("height") ? "" : "." + trial.target().replace("olympus:", "");
         var text = Component.translatable("ascent.hint." + trial.kind() + target);
+        if (trial.kind().equals("region")) {
+            var config = dev.xylonity.olympus.config.OlympusConfig.INSTANCE;
+            return switch (trial.target()) {
+                case "hades_vi_1", "hades_vi_2" -> Component.translatable("ascent.hint.region" + target,
+                        config.escortRange.get(), config.escortSeconds.get(), config.escortWaveSize.get());
+                case "poseidon_vi_2" -> Component.translatable("ascent.hint.region" + target, config.tideSeconds.get());
+                case "poseidon_vi_3" -> Component.translatable("ascent.hint.region" + target, config.bellSeconds.get());
+                case "hades_vi_3" -> Component.translatable("ascent.hint.region" + target,
+                        config.soulHealthPercent.get(), config.soulDamagePercent.get());
+                case "ares_vi_1" -> Component.translatable("ascent.hint.region" + target,
+                        config.raidBuildSeconds.get(), config.raidRepairSeconds.get(), config.raidWallHits.get());
+                case "ares_vi_2" -> Component.translatable("ascent.hint.region" + target, config.chargeSeconds.get());
+                case "ares_vi_3" -> Component.translatable("ascent.hint.region" + target, config.holdSeconds.get());
+                default -> text;
+            };
+        }
         if (trial.kind().equals("storm")) {
             var config = dev.xylonity.olympus.config.OlympusConfig.INSTANCE;
             int seconds = switch (trial.target()) {

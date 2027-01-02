@@ -46,6 +46,7 @@ public final class Trials {
         var seat = data.seat(god);
         int step = Pantheon.step(seat);
         if (god == God.ZEUS) ZeusTrial.tick(player, seat);
+        else if (step >= 15 && step < 18) RegionTrials.tick(player, god, seat);
         if (player.isSpectator()) return;
         if (player.tickCount % 20 == 0 && (seat.contains("pending2") || seat.contains("pending3") || seat.contains("pending4") || seat.contains("pending6")
                 || seat.contains("pending7") || seat.contains("pending8") || seat.contains("pending9"))) {
@@ -119,6 +120,9 @@ public final class Trials {
             var data = Pantheon.of(fallen);
             if (data.god(fallen.getUUID()) == God.ZEUS && data.seat(God.ZEUS).contains("stormUntil")) {
                 ZeusTrial.reset(fallen, data.seat(God.ZEUS));
+            } else {
+                God god = data.god(fallen.getUUID());
+                if (god != null && god != God.ZEUS) RegionTrials.reset(fallen, god, data.seat(god));
             }
         }
         if (!(event.getEntity() instanceof Mob mob) || BidentMinionAbility.isMinion(mob)

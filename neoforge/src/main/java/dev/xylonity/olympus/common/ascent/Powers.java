@@ -178,7 +178,9 @@ public final class Powers {
                             spawned++;
                         }
                     }
-                    if (spawned > 0) seat.put("army", army);
+                    if (spawned > 0) {
+                        seat.put("army", army);
+                    }
                     if (spawned == 0) {
                         player.sendSystemMessage(Component.translatable("ascent.space"));
                         return 0;

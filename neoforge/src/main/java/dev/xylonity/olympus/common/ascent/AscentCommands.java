@@ -136,8 +136,10 @@ public final class AscentCommands {
                     data.reset(god);
                     player.refreshDisplayName();
                     player.refreshTabListName();
+                } else {
+                    if (god != God.ZEUS) RegionTrials.reset(player, god, data.seat(god));
+                    Trials.advance(player, true);
                 }
-                else Trials.advance(player, true);
                 return open(player);
             })));
         }
@@ -155,14 +157,10 @@ public final class AscentCommands {
             Trials.offer(player, IntegerArgumentType.getInteger(c, "step"));
             return open(player);
         })));
-        root.then(literal("forget").then(argument("site", StringArgumentType.greedyString()).executes(c -> {
-            var player = c.getSource().getPlayerOrException();
-            String site = StringArgumentType.getString(c, "site");
-            var seen = player.getData(OlympusAttachments.DISCOVERIES);
-            if (!seen.contains(site)) return 0;
-            seen.remove(site);
-            return 1;
-        })));
+        root.then(literal("forget").then(argument("site", StringArgumentType.greedyString()).executes(c ->
+                dev.xylonity.olympus.common.event.BossReturns.forget(
+                        c.getSource().getPlayerOrException(),
+                        StringArgumentType.getString(c, "site")))));
         root.then(literal("recall").then(argument("slot", IntegerArgumentType.integer(1, 8)).executes(c -> {
             var player = c.getSource().getPlayerOrException();
             var god = Pantheon.of(player).god(player.getUUID());

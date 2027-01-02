@@ -41,10 +41,14 @@ import dev.xylonity.olympus.common.event.ArtifactSets;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.registry.*;
 import dev.xylonity.olympus.common.ascent.ZeusTrial;
+import dev.xylonity.olympus.common.ascent.RegionTrials;
 import dev.xylonity.olympus.common.ascent.ChapterRewards;
 import dev.xylonity.olympus.common.tartaros.TartarosCycle;
+import dev.xylonity.olympus.common.tartaros.TrialGate;
+import dev.xylonity.olympus.common.block.TimeBridgeBlock;
 import dev.xylonity.olympus.common.tartaros.PortalTravel;
 import dev.xylonity.olympus.common.tartaros.TartarosWorld;
+import dev.xylonity.olympus.common.tartaros.SoulRoad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -135,6 +139,7 @@ public final class OlympusGameTests {
         add("tartaros_gate", OlympusGameTests::tartarosGate);
         add("after_hours_boss", BossTests::run);
         add("zeus_chains", OlympusGameTests::zeusChains);
+        add("regional_trials", OlympusGameTests::regionalTrials);
         add("after_hours_rewards", OlympusGameTests::afterHoursRewards);
         add("after_hours_progress", OlympusGameTests::afterHoursProgress);
         add("ascent", OlympusGameTests::ascent);
@@ -1728,9 +1733,18 @@ public final class OlympusGameTests {
             return summary.getLongOr("ready", -1) == ready && summary.size() == 2
                     && summary.getStringOr("dungeon", "").equals("gorgon_temple");
         }), "Late joiner sees the same boss timer without coordinates");
+        String unknownId = shared.keySet().stream().filter(id -> id.startsWith("unknown/")
+                && shared.getCompoundOrEmpty(id).getStringOr("dungeon", "").equals("gorgon_temple")
+                && shared.getCompoundOrEmpty(id).getLongOr("ready", -1) == ready).findFirst().orElse("");
+        check(h, !unknownId.isEmpty() && BossReturns.forget(newcomer, unknownId) == 1
+                && !BossReturns.journal(newcomer).contains(unknownId),
+                "Forgetting an undiscovered timer hides it from the player's journal");
+        var remainingTimers = BossReturns.journal(newcomer).copy();
         newcomer.setPos(Vec3.atCenterOf(home));
         check(h, StructureDiscoveries.discover(newcomer) && BossReturns.journal(newcomer).getCompoundOrEmpty(site.id()).equals(known),
                 "Discovery reveals the location without requiring combat");
+        check(h, BossReturns.forget(newcomer, site.id()) == 1 && BossReturns.journal(newcomer).equals(remainingTimers),
+                "Forgetting a discovered dungeon with an active timer does not leave an undiscovered entry behind");
         newcomer.setPos(visitor.position()); // Leave the boss spawn clear for the respawn checks.
         var data = level.getDataStorage().computeIfAbsent(BossReturns.TYPE);
         var codec = BossReturns.TYPE.codecFactory().create(level);
@@ -2650,6 +2664,30 @@ public final class OlympusGameTests {
                 new BlockPos(-192, 95, 0), new BlockPos(0, 95, 192), new BlockPos(0, 95, -192))) {
             check(h, !depths.getBlockState(point).isAir(), "Disconnected path at " + point);
         }
+        check(h, new java.util.HashSet<>(TartarosCycle.STONES).size() == TartarosCycle.STONES.size(),
+                "Bridge sections must not overlap");
+        for (var gate : TrialGate.ALL) {
+            var face = gate.at(0, 113, 36);
+            check(h, depths.getBlockState(face).is(Blocks.POLISHED_BLACKSTONE)
+                    && depths.getBlockState(gate.at(0, 119, 36)).getLightEmission() > 0, "Clock dial " + gate);
+            check(h, !depths.isEmptyBlock(gate.at(0, 126, 35)), "Missing crest " + gate);
+            for (int d = 35; d <= 76; d++) {
+                var feet = gate.at(0, 96, d);
+                check(h, depths.isEmptyBlock(feet) && depths.isEmptyBlock(feet.above()), "Blocked arch " + gate + " " + d);
+                if (d >= 49 && d <= 66) {
+                    for (int offset = -2; offset <= 2; offset++) {
+                        check(h, TartarosCycle.STONES.contains(gate.at(offset, 95, d)), "Deck gap " + gate);
+                    }
+                } else check(h, depths.getBlockState(feet.below()).isSolid(), "Missing landing " + gate + " " + d);
+            }
+            var edge = gate.at(2, 95, 55);
+            TartarosCycle.apply(depths, edge, TartarosCycle.Phase.OPEN);
+            check(h, depths.getBlockState(edge).getValue(TimeBridgeBlock.INLAY).name().equals(gate.name()), "Inlay " + gate);
+            TartarosCycle.apply(depths, edge, TartarosCycle.Phase.WARNING);
+            check(h, depths.getBlockState(edge).is(OlympusBlocks.TIME_BRIDGE_CRACKED.get()), "Warning " + gate);
+            TartarosCycle.apply(depths, edge, TartarosCycle.Phase.COLLAPSE);
+            check(h, depths.isEmptyBlock(edge), "Broken bridge collision " + gate);
+        }
         var state = Pantheon.get(server).afterHours();
         var before = state.copy();
         // FakePlayerNetHandler drops the position packet. Apply its absolute destination
@@ -2734,11 +2772,414 @@ public final class OlympusGameTests {
             PortalTravel.started(level);
             check(h, level.getBlockState(next.east(4)).is(Blocks.CHEST) && level.getBlockState(next.above(10)).isAir(),
                     "Gate cleanup damaged replacement or left crown");
+
+            // High above the fixture there is no ambient terrain hiding a failed search.
+            var sky = first.above(80);
+            var ridge = sky.east(13);
+            for (var base : List.of(ridge, sky.west(17))) {
+                for (var floor : BlockPos.betweenClosed(base.offset(-1, -1, -1), base.offset(1, -1, 1))) {
+                    level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+                }
+            }
+            level.setBlockAndUpdate(sky, Blocks.CHEST.defaultBlockState());
+            PortalTravel.won(level, sky);
+            check(h, state.getCompoundOrEmpty("portal").getLongOr("pos", 0) == ridge.asLong()
+                    && level.getBlockState(sky).is(Blocks.CHEST) && !state.contains("pendingPortal"),
+                    "Missed nearest safe landing beyond eight blocks");
+            PortalTravel.started(level);
+            for (var base : List.of(ridge, sky.west(17))) {
+                for (var floor : BlockPos.betweenClosed(base.offset(-1, -1, -1), base.offset(1, -1, 1))) {
+                    level.setBlockAndUpdate(floor, Blocks.AIR.defaultBlockState());
+                }
+            }
+            PortalTravel.won(level, sky);
+            var floating = state.getCompoundOrEmpty("portal");
+            var landing = BlockPos.of(floating.getLongOr("pos", 0));
+            check(h, floating.getBooleanOr("platform", false) && landing.distSqr(sky) <= 4
+                    && level.getBlockState(sky).is(Blocks.CHEST)
+                    && level.getBlockState(landing).is(OlympusBlocks.TIME_GATE.get())
+                    && level.getBlockState(landing.below()).isCollisionShapeFullBlock(level, landing.below())
+                    && PortalTravel.find(level, landing, false) != null, "Missing emergency gate or return space");
+            PortalTravel.maintain(server);
+            check(h, floating.equals(state.getCompoundOrEmpty("portal")), "Emergency gate moved during maintenance");
+            PortalTravel.started(level);
+            check(h, level.isEmptyBlock(landing) && level.isEmptyBlock(landing.below())
+                    && level.getBlockState(sky).is(Blocks.CHEST), "Emergency platform leaked or erased protected block");
+            level.setBlockAndUpdate(sky, Blocks.AIR.defaultBlockState());
         } finally {
             visitor.discard();
             traveler.discard();
             for (var key : List.copyOf(state.keySet())) state.remove(key);
             state.merge(before);
+        }
+        h.succeed();
+    }
+
+    private static void soulTribute(GameTestHelper h, FakePlayer p, net.minecraft.nbt.CompoundTag seat) {
+        var world = p.level();
+        var area = new net.minecraft.world.phys.AABB(-14, 94, 146, 14, 103, 200);
+        for (int z = 198; z <= 332; z++) {
+            var point = SoulRoad.point(z);
+            world.getChunkAt(point);
+            check(h, world.getBlockState(point.below()).isSolid() && world.isEmptyBlock(point.above()),
+                    "Broken soul road at " + point);
+        }
+        check(h, world.getBlockState(SoulRoad.GATE.south(2).below()).is(Blocks.LODESTONE), "Gate return");
+        for (int x : new int[]{-1, 0}) {
+            for (int z = 9; z <= 12; z++) world.getChunk(x, z);
+        }
+        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        p.setPermanentlyInvulnerable(false); // NeoForge fake players otherwise cannot be targeted.
+        p.setPos(-5.5, 96, 190.5);
+        RegionTrials.tick(p, God.HADES, seat);
+        var prisoners = world.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, area);
+        check(h, prisoners.size() == 3 && prisoners.stream().allMatch(v -> v.getZ() > 193 && !v.shouldBeSaved()),
+                "Three real prisoners behind bars");
+        var first = prisoners.stream().filter(v -> v.getX() < -3).findFirst().orElseThrow();
+        RegionTrials.touch(p, RegionTrials.CELLS.getFirst());
+        check(h, first.getZ() > 198 && Pantheon.step(seat) == 15, "Unlock alone must not count");
+        first.hurtServer(world, world.damageSources().generic(), 1);
+        RegionTrials.tick(p, God.HADES, seat);
+        check(h, first.isRemoved() && world.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class,
+                area, v -> v.getX() < -3 && v.getZ() > 193).size() == 1, "Injured prisoner returned to cell");
+
+        for (int i = 0; i < 3; i++) {
+            var cell = RegionTrials.CELLS.get(i);
+            p.setPos(Vec3.atCenterOf(cell).add(0, -0.5, -2));
+            RegionTrials.tick(p, God.HADES, seat);
+            var inCell = world.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, area,
+                    v -> v.getBlockX() == cell.getX() && v.getZ() > 193);
+            check(h, inCell.size() == 1, "Cell " + i + " missing before release");
+            var walker = inCell.getFirst();
+            RegionTrials.touch(p, cell);
+            check(h, walker.getZ() > 198, "Cell " + i + " did not open");
+            // The test has no chunk tickets from a real player. Observe both flanks at spawn,
+            // including entities in chunks not yet visible to level entity queries.
+            var attackers = new java.util.ArrayList<Mob>();
+            Consumer<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> observe = event -> {
+                if (event.getLevel() == world && event.getEntity() instanceof Mob mob
+                        && (mob.getTarget() == p || mob.getTarget() == walker)) attackers.add(mob);
+            };
+            var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+            bus.addListener(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent.class, observe);
+            try {
+                p.setPos(cell.getX() + 0.5, 96, 204.5);
+                for (int tick = 0; tick < 45; tick++) {
+                    RegionTrials.tick(p, God.HADES, seat);
+                    walker.tick();
+                }
+                check(h, walker.getZ() > 200 && seat.getIntOr("progress", 0) == i, "Southbound walk");
+                if (i == 0) {
+                    // Let vanilla pathfinding negotiate every stair and turn. Only combat is accelerated.
+                    for (int tick = 0; tick < 2200 && walker.isAlive() && walker.getZ() < 325; tick++) {
+                        int z = walker.getBlockZ() + 5;
+                        p.setPos(Vec3.atBottomCenterOf(SoulRoad.point(z)));
+                        RegionTrials.tick(p, God.HADES, seat);
+                        walker.tick();
+                        for (var enemy : attackers) if (enemy.isAlive()) enemy.setHealth(0);
+                    }
+                    check(h, walker.isAlive() && walker.getZ() >= 325, "Soul could not traverse road at " + walker.position());
+                } else for (int stage = 0; stage < SoulRoad.BATTLES; stage++) {
+                    var point = SoulRoad.point(SoulRoad.arena(stage) - 5);
+                    walker.setPos(Vec3.atBottomCenterOf(point));
+                    p.setPos(Vec3.atBottomCenterOf(point.south(2)));
+                    for (int tick = 0; tick < 48; tick++) RegionTrials.tick(p, God.HADES, seat);
+                    check(h, attackers.size() == (stage + 1) * OlympusConfig.INSTANCE.escortWaveSize.get(),
+                            "Ambush " + stage + " at " + point + " got " + attackers.size());
+                    check(h, walker.getNavigation().isDone(), "Soul must wait during battle");
+                    for (var enemy : attackers) enemy.setHealth(0);
+                }
+            } finally {
+                bus.unregister(observe);
+            }
+            double healthFactor = 1 + i * OlympusConfig.INSTANCE.soulHealthPercent.get() / 100.0;
+            double damageFactor = 1 + i * OlympusConfig.INSTANCE.soulDamagePercent.get() / 100.0;
+            check(h, attackers.size() == SoulRoad.BATTLES * OlympusConfig.INSTANCE.escortWaveSize.get()
+                    && attackers.stream().anyMatch(m -> m.getType() == EntityTypes.WITHER_SKELETON
+                            && Math.abs(m.getMaxHealth() - 52 * healthFactor) < 0.01)
+                    && attackers.stream().anyMatch(m -> m.getType() == EntityTypes.ZOMBIE
+                            && Math.abs(m.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)
+                            - 3 * damageFactor) < 0.01)
+                    && attackers.stream().anyMatch(m -> m.getType() == EntityTypes.ZOMBIE && m.getTarget() == p)
+                    && attackers.stream().anyMatch(m -> m.getType() == EntityTypes.SKELETON && m.getMainHandItem().is(Items.BOW))
+                    && attackers.stream().anyMatch(m -> m.getType() == EntityTypes.HUSK && m.getTarget() == walker)
+                    && attackers.stream().anyMatch(m -> m.getType() == EntityTypes.STRAY), "Missing undead ambush " + attackers);
+            walker.setPos(0.5, 96, 156.5);
+            p.setPos(0.5, 96, 155.5);
+            RegionTrials.tick(p, God.HADES, seat);
+            check(h, seat.contains("soul") && !walker.isRemoved(), "Northern refuge still counts");
+            walker.setPos(Vec3.atBottomCenterOf(SoulRoad.GATE));
+            p.setPos(Vec3.atBottomCenterOf(SoulRoad.GATE.north()));
+            RegionTrials.tick(p, God.HADES, seat);
+            check(h, walker.isRemoved(), "Gate did not claim soul");
+            attackers.forEach(Mob::discard);
+            if (i < 2) {
+                check(h, Pantheon.step(seat) == 16 && seat.getIntOr("progress", 0) == i + 1, "Soul not counted");
+                RegionTrials.reset(p, God.HADES, seat);
+                p.setPos(Vec3.atCenterOf(cell).add(0, 0, -1));
+                RegionTrials.touch(p, cell);
+                check(h, seat.getIntOr("progress", 0) == i + 1 && !seat.contains("soul"), "Duplicate soul");
+            }
+        }
+        p.setPermanentlyInvulnerable(true);
+        check(h, Pantheon.step(seat) == 17, "Three souls claimed");
+    }
+
+    private static void soulReturn(GameTestHelper h, FakePlayer p, net.minecraft.nbt.CompoundTag seat) {
+        var world = p.level();
+        p.setPermanentlyInvulnerable(false);
+        var hunters = new java.util.ArrayList<Mob>();
+        Consumer<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> observe = event -> {
+            if (event.getLevel() == world && event.getEntity() instanceof Mob mob && mob.getTarget() == p) hunters.add(mob);
+        };
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        bus.addListener(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent.class, observe);
+        try {
+            p.setPos(Vec3.atBottomCenterOf(SoulRoad.START.north()));
+            RegionTrials.tick(p, God.HADES, seat);
+            check(h, Pantheon.step(seat) == 17 && !seat.contains("soulReturn"), "Missing souls counted");
+            p.setPos(Vec3.atBottomCenterOf(SoulRoad.GATE));
+            RegionTrials.touch(p, SoulRoad.LANTERN);
+            check(h, seat.getIntOr("soulReturn", -1) == 0, "No lantern pickup");
+            RegionTrials.reset(p, God.HADES, seat);
+            check(h, !seat.contains("soulReturn") && seat.getIntOr("rescued", 0) == 7, "Death lost deliveries");
+            RegionTrials.touch(p, SoulRoad.LANTERN);
+            RegionTrials.touch(p, SoulRoad.GATE.south(2).below());
+            p.setPos(Vec3.atBottomCenterOf(SoulRoad.START.north()));
+            RegionTrials.tick(p, God.HADES, seat);
+            check(h, Pantheon.step(seat) == 17, "Shortcut bypassed ascent");
+            for (int i = 0; i < SoulRoad.BATTLES; i++) {
+                var point = SoulRoad.point(SoulRoad.arena(SoulRoad.BATTLES - i - 1));
+                p.setPos(Vec3.atBottomCenterOf(point));
+                for (int j = 0; j < 25; j++) RegionTrials.tick(p, God.HADES, seat);
+                check(h, seat.getIntOr("soulReturn", -1) == i + 1
+                        && hunters.size() == (i + 1) * OlympusConfig.INSTANCE.escortWaveSize.get(), "Uphill ambush " + i);
+            }
+            double health = 52 * (1 + 3 * OlympusConfig.INSTANCE.soulHealthPercent.get() / 100.0);
+            check(h, hunters.stream().anyMatch(m -> m.hasCustomName() && Math.abs(m.getMaxHealth() - health) < 0.01),
+                    "Final Soul Thief did not scale");
+            p.setPos(Vec3.atBottomCenterOf(SoulRoad.START.north()));
+            RegionTrials.tick(p, God.HADES, seat);
+            check(h, hunters.stream().allMatch(Mob::isRemoved) && !seat.contains("soulReturn")
+                    && !seat.contains("rescued") && !seat.contains("army"), "Return cleanup");
+        } finally {
+            bus.unregister(observe);
+            p.setPermanentlyInvulnerable(true);
+        }
+    }
+
+    private static void outpostRaid(GameTestHelper h, FakePlayer p, net.minecraft.nbt.CompoundTag seat) {
+        var world = p.level();
+        var start = RegionTrials.start(God.ARES);
+        p.setPermanentlyInvulnerable(false);
+        var gate = new BlockPos(-185, 96, 7);
+        var villagers = new java.util.ArrayList<Mob>();
+        var attackers = new java.util.ArrayList<Mob>();
+        Consumer<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> observe = event -> {
+            if (event.getLevel() != world || !(event.getEntity() instanceof Mob mob)) return;
+            if (mob instanceof net.minecraft.world.entity.npc.villager.Villager) villagers.add(mob);
+            else if (mob.getTarget() == p || villagers.contains(mob.getTarget())) attackers.add(mob);
+        };
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        bus.addListener(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent.class, observe);
+        try {
+            for (int x = -13; x <= -11; x++) for (int z = -1; z <= 1; z++) world.getChunk(x, z);
+            RegionTrials.touch(p, start);
+            RegionTrials.touch(p, start);
+            check(h, villagers.size() == 3 && villagers.stream().noneMatch(Mob::shouldBeSaved), "Outpost occupants");
+            p.setPos(-185, 96, 5);
+            RegionTrials.touch(p, gate.east());
+            check(h, world.getBlockState(gate).is(OlympusBlocks.BARRICADE.get()), "First barricade");
+            villagers.getFirst().setHealth(0);
+            RegionTrials.tick(p, God.ARES, seat);
+            check(h, villagers.stream().allMatch(Mob::isRemoved) && world.isEmptyBlock(gate)
+                    && Pantheon.step(seat) == 15, "Casualty must reset the raid");
+            villagers.clear();
+            p.setPos(Vec3.atCenterOf(start).add(0, 0, 1));
+            RegionTrials.touch(p, start);
+            p.setPos(-185, 96, 5);
+            RegionTrials.touch(p, gate.west());
+            RegionTrials.touch(p, gate.east());
+            check(h, world.getBlockState(gate.above()).is(OlympusBlocks.BARRICADE.get()), "Second course");
+            var cfg = OlympusConfig.INSTANCE;
+            for (int wave = 0; wave < 5; wave++) {
+                int delay = wave == 0 ? cfg.raidBuildSeconds.get() : cfg.raidRepairSeconds.get();
+                for (int i = 0; i < delay * 20; i++) RegionTrials.tick(p, God.ARES, seat);
+                check(h, Pantheon.step(seat) == 15 && attackers.size() == 4 + wave * 2
+                        && attackers.stream().noneMatch(Mob::shouldBeSaved), "Wrong attackers in wave " + wave + ": " + attackers.size());
+                if (wave == 0) {
+                    p.setPos(-180, 96, 6);
+                    attackers.getFirst().setPos(-184.5, 96, 6.5);
+                    for (int tick = 0; tick < cfg.raidWallHits.get() * 22; tick++) RegionTrials.tick(p, God.ARES, seat);
+                    check(h, world.isEmptyBlock(gate.above()) && !world.isEmptyBlock(gate), "Breach one layer");
+                }
+                if (wave == 4) check(h, attackers.stream().anyMatch(m -> m.hasCustomName() && m.getMaxHealth() == 48), "Captain missing");
+                attackers.forEach(m -> m.setHealth(0));
+                RegionTrials.tick(p, God.ARES, seat);
+                attackers.forEach(Mob::discard);
+                attackers.clear();
+            }
+            check(h, villagers.size() == 3 && villagers.stream().allMatch(Mob::isRemoved) && world.isEmptyBlock(gate), "Outpost cleanup");
+        } finally {
+            bus.unregister(observe);
+            p.setPermanentlyInvulnerable(true);
+        }
+    }
+
+    private static void regionalTrials(GameTestHelper h) {
+        var world = h.getLevel().getServer().getLevel(TartarosWorld.KEY);
+        var p = new FakePlayer(world, new GameProfile(UUID.randomUUID(), "Pilgrim"));
+        var data = Pantheon.of(p);
+        boolean won = data.defeated();
+        try {
+            for (God god : List.of(God.POSEIDON, God.HADES, God.ARES)) {
+                check(h, data.claim(god, p.getUUID(), "Pilgrim"), "Occupied seat");
+                var seat = data.seat(god);
+                seat.putInt("step", 15);
+                data.afterHours().putBoolean("kronosDefeated", false);
+                var start = RegionTrials.start(god);
+                p.setPos(Vec3.atCenterOf(start).add(0, 0, 1));
+                RegionTrials.touch(p, start);
+                check(h, !seat.contains("attempt") && Pantheon.step(seat) == 15, "Skipped Kronos");
+                data.afterHours().putBoolean("kronosDefeated", true);
+                if (god == God.POSEIDON) {
+                    RegionTrials.touch(p, start);
+                    check(h, Pantheon.step(seat) == 16, "Anchor");
+                    p.setPos(197.5, 102, 0.5);
+                    RegionTrials.tick(p, god, seat);
+                    check(h, Pantheon.step(seat) == 16, "Skipped first wreck");
+                    p.setPos(190.5, 99, 0.5);
+                    RegionTrials.tick(p, god, seat);
+                    check(h, seat.getIntOr("progress", 0) == 1, "First wreck");
+                    seat.putLong("attempt", world.getGameTime() - 1);
+                    RegionTrials.tick(p, god, seat);
+                    check(h, seat.getIntOr("progress", 0) == 0, "Expired tide");
+                    p.setPos(Vec3.atCenterOf(start).add(0, 0, 1));
+                    RegionTrials.touch(p, start);
+                    p.setPos(190.5, 99, 0.5);
+                    RegionTrials.tick(p, god, seat);
+                    p.setPos(197.5, 102, 0.5);
+                    RegionTrials.tick(p, god, seat);
+                    var gates = dev.xylonity.olympus.common.tartaros.TideCourse.HATCHES;
+                    check(h, Pantheon.step(seat) == 16 && gates.size() == 9, "Old course ended the trial");
+                    p.setPos(201, 105, 0);
+                    RegionTrials.touch(p, new BlockPos(202, 105, 0));
+                    check(h, Pantheon.step(seat) == 16, "Legacy bell shortcut");
+                    p.setPos(209.5, 102, 0.5);
+                    var hunters = new java.util.ArrayList<net.minecraft.world.entity.monster.ElderGuardian>();
+                    var shots = new java.util.ArrayList<net.minecraft.world.entity.projectile.arrow.ThrownTrident>();
+                    Consumer<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> observe = event -> {
+                        if (event.getLevel() == world && event.getEntity() instanceof net.minecraft.world.entity.monster.ElderGuardian hunter) hunters.add(hunter);
+                        if (event.getLevel() == world && event.getEntity() instanceof net.minecraft.world.entity.projectile.arrow.ThrownTrident shot) shots.add(shot);
+                    };
+                    var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+                    bus.addListener(observe);
+                    try {
+                        for (int tick = 0; tick < 9; tick++) RegionTrials.tick(p, god, seat);
+                        check(h, shots.isEmpty(), "Fired before the warning ended");
+                        check(h, hunters.size() == 1 && !hunters.getFirst().shouldBeSaved()
+                                && hunters.getFirst().getX() == 206.5, "Head start before the guardian moves");
+                        RegionTrials.tick(p, god, seat);
+                        check(h, shots.size() == 1 && !shots.getFirst().shouldBeSaved()
+                                && shots.getFirst().getDeltaMovement().z > 0, "North trident");
+                        for (int tick = 0; tick < 36; tick++) RegionTrials.tick(p, god, seat);
+                        check(h, shots.size() == 2 && shots.getLast().getDeltaMovement().z < 0, "South trident");
+                    } finally {
+                        bus.unregister(observe);
+                    }
+                    check(h, hunters.getFirst().getX() > 206.5, "The guardian must pursue");
+                    for (int tick = 0; tick < 25; tick++) RegionTrials.tick(p, god, seat);
+                    check(h, hunters.getFirst().isRemoved() && !seat.contains("attempt")
+                            && seat.getIntOr("progress", -1) == 0 && shots.stream().allMatch(shot -> shot.isRemoved()),
+                            "Overtaken swimmer must restart without lingering attacks");
+                    p.setPos(Vec3.atCenterOf(start).add(0, 0, 1));
+                    RegionTrials.touch(p, start);
+                    for (int i = 0; i < 2; i++) {
+                        p.setPos(Vec3.atCenterOf(gates.get(i)));
+                        RegionTrials.tick(p, god, seat);
+                    }
+                    p.setPos(215.5, 101, 0.5);
+                    RegionTrials.tick(p, god, seat);
+                    check(h, seat.getIntOr("progress", 0) == 2, "Missed offset hatch");
+                    for (int i = 2; i < gates.size(); i++) {
+                        var opening = gates.get(i);
+                        check(h, world.getBlockState(opening).is(Blocks.WATER)
+                                && world.getBlockState(opening.offset(0, 0, 2)).is(Blocks.SEA_LANTERN), "Unlit opening " + i);
+                        p.setPos(Vec3.atCenterOf(opening));
+                        RegionTrials.tick(p, god, seat);
+                    }
+                    check(h, Pantheon.step(seat) == 17, "Final wreck");
+                    seat.putLong("attempt", world.getGameTime() - 1);
+                    RegionTrials.tick(p, god, seat);
+                    check(h, shots.stream().allMatch(shot -> shot.isRemoved()), "Stray trident after timeout");
+                    check(h, !seat.contains("attempt"), "Standing in the hatch renewed the tide");
+                    p.setPos(293, 106, 0);
+                    RegionTrials.tick(p, god, seat);
+                    RegionTrials.touch(p, RegionTrials.BELL);
+                    check(h, Pantheon.step(seat) == 17, "Bell outside tide");
+                    p.setPos(Vec3.atCenterOf(gates.getLast()));
+                    RegionTrials.tick(p, god, seat);
+                    p.setPos(286, 103, 0);
+                    for (int tick = 0; tick < 140; tick++) RegionTrials.tick(p, god, seat);
+                    check(h, Pantheon.step(seat) == 17 && !seat.contains("attempt"), "Caught before the bell keeps checkpoint");
+                    p.setPos(Vec3.atCenterOf(gates.getLast()));
+                    RegionTrials.tick(p, god, seat);
+                    p.setPos(293, 106, 0);
+                    RegionTrials.tick(p, god, seat);
+                    RegionTrials.touch(p, RegionTrials.BELL);
+                } else if (god == God.HADES) {
+                    soulTribute(h, p, seat);
+                    soulReturn(h, p, seat);
+                } else {
+                    world.getChunk(-13, 0);
+                    world.getChunk(-13, -1);
+                    RegionTrials.touch(p, RegionTrials.FLAG);
+                    check(h, Pantheon.step(seat) == 15, "Skipped battle");
+                    outpostRaid(h, p, seat);
+                    p.setPos(-184, 96, 0);
+                    check(h, Pantheon.step(seat) == 16, "Five waves held");
+                    RegionTrials.touch(p, RegionTrials.FLAG);
+                    p.setPos(-192, 96, 0);
+                    p.setYRot(90);
+                    seat.putLong("attempt", world.getGameTime());
+                    RegionTrials.tick(p, god, seat);
+                    check(h, Pantheon.step(seat) == 16, "Unblocked thrust");
+                    dev.xylonity.olympus.common.ascent.Relics.issue(p, god, 1);
+                    p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, p.getInventory().removeItemNoUpdate(0));
+                    p.startUsingItem(net.minecraft.world.InteractionHand.OFF_HAND);
+                    for (int j = 0; j < 7; j++) p.doTick();
+                    p.setPos(-192, 96, 0);
+                    p.setYRot(90);
+                    seat.putLong("attempt", world.getGameTime());
+                    RegionTrials.tick(p, god, seat);
+                    check(h, Pantheon.step(seat) == 17, "Shield counter");
+                    p.stopUsingItem();
+                    var leader = world.getEntity(seat.getIntOr("leader", -1));
+                    check(h, leader != null, "Missing leader " + seat);
+                    p.setPos(leader.position().add(1, 0, 0));
+                    RegionTrials.strike(p, leader);
+                    check(h, !seat.contains("hold"), "Bare hand counter");
+                    dev.xylonity.olympus.common.ascent.Relics.issue(p, god, 0);
+                    RegionTrials.strike(p, leader);
+                    check(h, seat.contains("hold") && Pantheon.step(seat) == 17, "Hold started");
+                    var hoplite = world.getEntity(seat.getIntOr("raider0", -1));
+                    check(h, leader.isRemoved() && hoplite != null, "Counter wave");
+                    seat.putLong("hold", world.getGameTime());
+                    p.setPos(-184, 96, 0);
+                    RegionTrials.tick(p, god, seat);
+                    check(h, hoplite.isRemoved(), "Lingering hoplite");
+                }
+                check(h, Pantheon.step(seat) == 18 && seat.getBooleanOr("issued6", false), "Missing boots " + god);
+                RegionTrials.touch(p, start);
+                check(h, Pantheon.step(seat) == 18 && !seat.contains("attempt"), "Repeated VI counted");
+                p.getInventory().clearContent();
+                data.release(god);
+            }
+        } finally {
+            var god = data.god(p.getUUID());
+            if (god != null) data.release(god);
+            data.afterHours().putBoolean("kronosDefeated", won);
+            p.discard();
         }
         h.succeed();
     }
@@ -3033,7 +3474,7 @@ public final class OlympusGameTests {
             data.claim(god, java.util.UUID.randomUUID(), god.name());
             for (int i = 0; i < 30; i++) {
                 check(h, ids.add(god.trialId(i)), "Duplicate trial ID");
-                if (i >= 15 && !(god == God.ZEUS && i < 18)) check(h, !god.trials.get(i).implemented() && god.rewardStack(i / 3).isEmpty() == (i >= 27), "Armor preview or locked chapter");
+                if (i >= 18) check(h, !god.trials.get(i).implemented() && god.rewardStack(i / 3).isEmpty() == (i >= 27), "Armor preview or locked chapter");
             }
             for (int step : new int[]{14, 15, 17, 18, 27, 29, 30}) {
                 data.seat(god).putInt("step", step);

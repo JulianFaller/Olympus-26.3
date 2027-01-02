@@ -1,7 +1,9 @@
 {
   "variants": {
-    "": {
-      "model": "olympus:block/time_bridge"
-    }
+    "inlay=plain": { "model": "olympus:block/time_bridge" },
+    "inlay=zeus": { "model": "olympus:block/bridge_zeus" },
+    "inlay=poseidon": { "model": "olympus:block/bridge_poseidon" },
+    "inlay=hades": { "model": "olympus:block/bridge_hades" },
+    "inlay=ares": { "model": "olympus:block/bridge_ares" }
   }
 }

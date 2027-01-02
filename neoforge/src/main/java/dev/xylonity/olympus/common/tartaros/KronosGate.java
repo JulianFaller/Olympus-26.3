@@ -18,9 +18,22 @@ public final class KronosGate {
         }
     }
 
+    // A compact gate can carry its own removable landing when there is no natural floor.
     static final List<Cell> SMALL = List.of(new Cell(0, 0, 0, Part.COMPACT),
             new Cell(0, 1, 0, Part.COMPACT), new Cell(0, 2, 0, Part.COMPACT));
+    static final List<Cell> SUPPORTED = supported();
     public static final List<Cell> LARGE = build();
+
+    private static List<Cell> supported() {
+        var cells = new ArrayList<Cell>();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                cells.add(new Cell(x, -1, z, x * z == 0 ? Part.BRICKS : Part.SEAL));
+            }
+        }
+        cells.addAll(SMALL);
+        return List.copyOf(cells);
+    }
 
     private static List<Cell> build() {
         var cells = new ArrayList<Cell>();
@@ -71,9 +84,10 @@ public final class KronosGate {
         for (int x = -4; x <= 4; x++) {
             if (!PortalTravel.safeColumn(level, base.offset(x, 0, 0), 0)) return false;
         }
+        int ceiling = PortalTravel.ceiling(level);
         for (var cell : LARGE) {
             var pos = cell.at(base);
-            if (pos.getY() > level.getMaxY() || !level.getWorldBorder().isWithinBounds(pos)
+            if (pos.getY() > ceiling || !level.getWorldBorder().isWithinBounds(pos)
                     || !clear(level.getBlockState(pos))) return false;
         }
         return true;

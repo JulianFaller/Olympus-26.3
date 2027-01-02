@@ -191,6 +191,22 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue anchorSeconds;
     public final ModConfigSpec.IntValue conductorSeconds;
     public final ModConfigSpec.IntValue spireSeconds;
+    public final ModConfigSpec.IntValue soulHealthPercent;
+    public final ModConfigSpec.IntValue soulDamagePercent;
+    public final ModConfigSpec.IntValue escortRange;
+    public final ModConfigSpec.IntValue escortSeconds;
+    public final ModConfigSpec.IntValue escortWaveSize;
+    public final ModConfigSpec.IntValue tideSeconds;
+    public final ModConfigSpec.DoubleValue tideHunterSpeed;
+    public final ModConfigSpec.IntValue tideHeadStartTicks;
+    public final ModConfigSpec.IntValue tideShotTicks;
+    public final ModConfigSpec.IntValue tideShotDamage;
+    public final ModConfigSpec.IntValue bellSeconds;
+    public final ModConfigSpec.IntValue holdSeconds;
+    public final ModConfigSpec.IntValue raidBuildSeconds;
+    public final ModConfigSpec.IntValue raidRepairSeconds;
+    public final ModConfigSpec.IntValue raidWallHits;
+    public final ModConfigSpec.IntValue chargeSeconds;
     public final ModConfigSpec.IntValue divineBootsDefense;
     public final ModConfigSpec.IntValue divineLeggingsDefense;
     public final ModConfigSpec.IntValue divineChestDefense;
@@ -235,15 +251,17 @@ public final class OlympusConfig {
 
     public final ModConfigSpec.IntValue tartarosCycleTicks;
     public final ModConfigSpec.IntValue tartarosWarningTicks;
+    public final ModConfigSpec.BooleanValue showTrialDirections;
 
     public final ModConfigSpec.IntValue keeperHealth, diverHealth, shadeHealth, ashGuardHealth;
     public final ModConfigSpec.IntValue keeperStrike, diverPull, shadeStrike, ashGuardStrike;
     public final ModConfigSpec.IntValue tartarosRegionCap, tartarosSpawnInterval;
 
-    public final ModConfigSpec.IntValue gateCooldownTicks, abyssDamage;
+    public final ModConfigSpec.IntValue gateCooldownTicks, gateSearchRadius, abyssDamage;
 
     private OlympusConfig(final ModConfigSpec.Builder builder) {
         builder.push("tartarosTravel");
+        gateSearchRadius = builder.defineInRange("gateSearchRadius", 32, 9, 48);
         gateCooldownTicks = builder.defineInRange("gateCooldownTicks", 60, 10, 1200);
         abyssDamage = builder.defineInRange("abyssDamage", 4, 0, 100);
         builder.pop();
@@ -269,6 +287,27 @@ public final class OlympusConfig {
         divineToughness = builder.defineInRange("armorToughness", 3.5D, 0D, 20D);
         builder.pop();
 
+        builder.push("regionalTrials");
+        soulHealthPercent = builder.defineInRange("soulHealthPercent", 20, 0, 100);
+        soulDamagePercent = builder.defineInRange("soulDamagePercent", 10, 0, 100);
+        escortRange = builder.defineInRange("escortRange", 12, 6, 24);
+        escortSeconds = builder.defineInRange("escortSeconds", 240, 30, 600);
+        escortWaveSize = builder.defineInRange("escortWaveSize", 3, 2, 6);
+        tideHunterSpeed = builder.comment("Guardian speed in blocks per second before late-course acceleration.")
+                .defineInRange("tideHunterSpeed", 4.5, 1.0, 12.0);
+        tideHeadStartTicks = builder.defineInRange("tideHeadStartTicks", 40, 10, 200);
+        tideShotTicks = builder.comment("Ticks between tridents in the final channel. The first section adds 10 ticks.")
+                .defineInRange("tideShotTicks", 26, 12, 200);
+        tideShotDamage = builder.defineInRange("tideShotDamage", 5, 1, 40);
+        tideSeconds = builder.defineInRange("tideSeconds", 30, 5, 600);
+        bellSeconds = builder.defineInRange("bellSeconds", 12, 3, 600);
+        holdSeconds = builder.defineInRange("holdSeconds", 10, 1, 600);
+        raidBuildSeconds = builder.defineInRange("raidBuildSeconds", 25, 5, 120);
+        raidRepairSeconds = builder.defineInRange("raidRepairSeconds", 12, 3, 90);
+        raidWallHits = builder.defineInRange("raidWallHits", 5, 1, 25);
+        chargeSeconds = builder.defineInRange("chargeSeconds", 8, 3, 60);
+        builder.pop();
+
         builder.push("divineArmor");
         divineLeggingsDefense = builder.defineInRange("leggingsDefense", 6, 0, 20);
         divineChestDefense = builder.defineInRange("chestDefense", 8, 0, 20);
@@ -276,6 +315,7 @@ public final class OlympusConfig {
         builder.pop();
 
         builder.push("thirteenthHour");
+        showTrialDirections = builder.define("showTrialDirections", true);
         tartarosCycleTicks = builder.comment("Full bridge cycle in server ticks. Rising starts at 80%, crossing at 85%.")
                 .defineInRange("cycleTicks", 12000, 1200, 1200000);
         tartarosWarningTicks = builder.comment("Final warning in ticks, capped at half the crossing window.")

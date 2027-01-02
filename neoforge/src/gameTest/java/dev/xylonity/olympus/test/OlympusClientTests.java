@@ -12,6 +12,8 @@ import dev.xylonity.olympus.common.ascent.Pantheon;
 import dev.xylonity.olympus.common.tartaros.PortalTravel;
 import dev.xylonity.olympus.common.tartaros.TartarosWorld;
 import dev.xylonity.olympus.common.tartaros.TartarosCycle;
+import dev.xylonity.olympus.common.tartaros.TrialGate;
+import net.minecraft.network.chat.Component;
 import dev.xylonity.olympus.client.AscentHud;
 import dev.xylonity.olympus.client.ClientPreferences;
 import dev.xylonity.olympus.client.FlightControl;
@@ -1147,6 +1149,15 @@ public final class OlympusClientTests {
                 PortalTravel.won(player.level(), site);
                 var data = Pantheon.get(server);
                 data.afterHours().putLong("cycleStart", player.level().getGameTime() - 9950);
+                // Recreate two alpha.12 causeway piers in the disposable world. Keep the one supporting a chest.
+                var tartaros = server.getLevel(TartarosWorld.KEY);
+                for (int side : new int[]{0, 1}) {
+                    var floor = TrialGate.POSEIDON.at(side, 95, 52);
+                    for (int dy = 1; dy <= 2; dy++) tartaros.setBlockAndUpdate(floor.below(dy),
+                            Blocks.POLISHED_BASALT.defaultBlockState());
+                    tartaros.setBlockAndUpdate(floor, OlympusBlocks.PRISON_STONE.get().defaultBlockState());
+                    if (side == 1) tartaros.setBlockAndUpdate(floor.above(), Blocks.CHEST.defaultBlockState());
+                }
                 player.setPortalCooldown(0);
                 var gate = BlockPos.of(data.afterHours().getCompoundOrEmpty("portal").getLongOr("pos", 0));
                 if (gate.equals(site) || !player.level().getBlockState(gate).is(OlympusBlocks.TIME_GATE.get())) {
@@ -1190,6 +1201,43 @@ public final class OlympusClientTests {
         if (worldTicks == 1650 || worldTicks == 1810) {
             net.minecraft.client.Screenshot.grab(client.gameDirectory, "tartaros-bridge-" + worldTicks + ".png",
                     client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks >= 1652 && worldTicks < 1792) {
+            var gate = TrialGate.ALL.get((worldTicks - 1652) / 35);
+            int frame = (worldTicks - 1652) % 35;
+            if (frame == 0) {
+                var server = client.getSingleplayerServer();
+                var id = client.player.getUUID();
+                client.options.fov().set(82);
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayer(id);
+                    var point = gate.at(0, 96, gate == TrialGate.HADES ? 11 : 2);
+                    p.teleportTo(p.level(), point.getX() + 0.5, 96, point.getZ() + 0.5, java.util.Set.of(),
+                            gate.ordinal() * 90 - 180, gate == TrialGate.HADES ? -27 : -22, true);
+                });
+            }
+            if (frame == 32) {
+                check(!client.level.isEmptyBlock(gate.at(0, 126, 35)), "Visible crest " + gate);
+                if (gate == TrialGate.POSEIDON) {
+                    var old = gate.at(0, 95, 52);
+                    check(!client.level.getBlockState(old).is(OlympusBlocks.PRISON_STONE.get())
+                            && client.level.isEmptyBlock(old.below()), "Old east causeway converted");
+                    check(client.level.getBlockState(old.south()).is(OlympusBlocks.PRISON_STONE.get())
+                            && client.level.getBlockState(old.south().above()).is(Blocks.CHEST), "Chest pier preserved");
+                }
+                check(!Component.translatable("ascent.direction." + gate.id).getString().contains("ascent."), "Direction " + gate);
+                net.minecraft.client.Screenshot.grab(client.gameDirectory, "tartaros-" + gate.id + ".png",
+                        client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            }
+        }
+        if (worldTicks == 1792) {
+            client.options.fov().set(70);
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                player.teleportTo(player.level(), 0.5, 96, -46.5, java.util.Set.of(), 180, 28, true);
+            });
         }
         if (worldTicks == 1815) {
             check(client.level.getBlockState(TartarosCycle.EDGE).is(OlympusBlocks.TIME_BRIDGE.get()),
@@ -1300,7 +1348,225 @@ public final class OlympusClientTests {
                         client.gameRenderer.mainRenderTarget(), 1, _ -> {});
             }
         }
-        if (worldTicks == 2220) {
+        if (worldTicks >= 2220 && worldTicks < 2400) {
+            var god = java.util.List.of(God.POSEIDON, God.HADES, God.ARES).get((worldTicks - 2220) / 60);
+            int frame = (worldTicks - 2220) % 60;
+            if (frame == 0) {
+                client.options.setCameraType(CameraType.FIRST_PERSON);
+                client.options.fov().set(80);
+                for (int i = 15; i < 18; i++) {
+                    var hint = dev.xylonity.olympus.client.AscentScreen.trialHint(god.trials.get(i)).getString();
+                    check(!hint.contains("ascent.") && !hint.contains("%s") && god.trials.get(i).implemented(), hint);
+                }
+                var server = client.getSingleplayerServer();
+                var id = client.player.getUUID();
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayer(id);
+                    p.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+                    var level = server.getLevel(TartarosWorld.KEY);
+                    if (god == God.POSEIDON) p.teleportTo(level, 185, 106, 1, java.util.Set.of(), -92, 12, true);
+                    if (god == God.HADES) {
+                        var data = Pantheon.of(p);
+                        data.release(God.ZEUS);
+                        data.claim(God.HADES, id, p.getPlainTextName());
+                        data.seat(God.HADES).putInt("step", 15);
+                        data.afterHours().putBoolean("kronosDefeated", true);
+                        p.setGameMode(GameType.CREATIVE);
+                        p.teleportTo(level, 0.5, 96, 182.5, java.util.Set.of(), 0, -8, true);
+                    }
+                    if (god == God.ARES) p.teleportTo(level, -171, 102, -6, java.util.Set.of(), 70, 18, true);
+                });
+            }
+            if (frame == 55) {
+                var start = dev.xylonity.olympus.common.ascent.RegionTrials.start(god);
+                check(!client.level.isEmptyBlock(start), "Missing trial " + god);
+                if (god == God.HADES) {
+                    var cells = new net.minecraft.world.phys.AABB(-9, 95, 193, 10, 100, 198);
+                    var prisoners = client.level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, cells);
+                    check(prisoners.size() == 3 && prisoners.stream().allMatch(v -> v.hasCustomName()
+                            && !v.getName().getString().contains("ascent.")), "Three named prisoners visible in cells");
+                }
+                net.minecraft.client.Screenshot.grab(client.gameDirectory, god.id() + "-vi.png",
+                        client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            }
+        }
+        if (worldTicks == 2400 || worldTicks == 2430) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            boolean unlock = worldTicks == 2430;
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayer(id);
+                var level = server.getLevel(TartarosWorld.KEY);
+                p.setGameMode(GameType.CREATIVE);
+                if (unlock) {
+                    dev.xylonity.olympus.common.ascent.RegionTrials.touch(p,
+                            dev.xylonity.olympus.common.ascent.RegionTrials.CELLS.getFirst());
+                    p.teleportTo(level, -2.5, 96, 209.5, java.util.Set.of(), -20, 4, true);
+                } else {
+                    p.teleportTo(level, -5.5, 96, 190, java.util.Set.of(), 0, 0, true);
+                }
+            });
+        }
+        if (worldTicks == 2590) {
+            var route = new net.minecraft.world.phys.AABB(-10, 95, 202, 10, 102, 221);
+            check(!client.level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, route).isEmpty(),
+                    "Bound soul walks south under real client/server ticks");
+            check(!client.level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, route).isEmpty()
+                    && !client.level.getEntitiesOfClass(net.minecraft.world.entity.monster.skeleton.Skeleton.class, route).isEmpty(),
+                    "First escort ambush rendered");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "hades-escort.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 2490 || worldTicks == 2610 || worldTicks == 2680) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            int frame = worldTicks;
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayer(id);
+                var level = server.getLevel(TartarosWorld.KEY);
+                if (frame == 2490) {
+                    p.teleportTo(level, -1.5, 96, 212.5, java.util.Set.of(), 0, 3, true);
+                } else {
+                    p.setGameMode(GameType.SPECTATOR);
+                    if (frame == 2610) p.teleportTo(level, 0.5, 102, 237, java.util.Set.of(), -9, 23, true);
+                    else p.teleportTo(level, 0.5, 77, 318, java.util.Set.of(), 0, -9, true);
+                }
+            });
+        }
+        if (worldTicks == 2665 || worldTicks == 2740) {
+            boolean gate = worldTicks == 2740;
+            if (gate) check(client.level.getBlockState(new BlockPos(0, 71, 332)).is(Blocks.LODESTONE), "Gate return lodestone");
+            else check(!client.level.isEmptyBlock(new BlockPos(0, 95, 238)), "Southern causeway");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, gate ? "hades-gate.png" : "hades-road.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 2741) {
+            // FakePlayer's network handler deliberately ignores teleports.
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayer(id);
+                p.setGameMode(GameType.CREATIVE);
+                p.teleportTo(server.getLevel(TartarosWorld.KEY), 0.5, 72, 330, java.util.Set.of(), 0, 0, true);
+                dev.xylonity.olympus.common.ascent.RegionTrials.touch(p, new BlockPos(0, 71, 332));
+            });
+        }
+        if (worldTicks == 2758) check(client.player.getBlockZ() == 190, "Return from Hell to the cells");
+        if (worldTicks == 2760 || worldTicks == 2790) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            boolean collect = worldTicks == 2790;
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayer(id);
+                var level = server.getLevel(TartarosWorld.KEY);
+                if (!collect) {
+                    var seat = Pantheon.of(p).seat(God.HADES);
+                    seat.putInt("step", 17);
+                    seat.putInt("rescued", 7);
+                    p.teleportTo(level, 0.5, 72, 327.5, java.util.Set.of(), -32, 0, true);
+                } else {
+                    dev.xylonity.olympus.common.ascent.RegionTrials.touch(p, new BlockPos(2, 73, 330));
+                    dev.xylonity.olympus.common.ascent.RegionTrials.touch(p, new BlockPos(0, 71, 332));
+                    if (p.getBlockZ() == 327) p.teleportTo(level, 0.5, 72, 323.5, java.util.Set.of(), 180, 0, true);
+                }
+            });
+        }
+        if (worldTicks == 2788) {
+            check(client.level.getBlockState(new BlockPos(2, 73, 330)).is(Blocks.SOUL_LANTERN), "Soul collection lantern");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "hades-lantern.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 2840) {
+            check(client.player.getBlockZ() == 323, "Lodestone cannot skip the return");
+            var road = new net.minecraft.world.phys.AABB(-10, 70, 309, 10, 78, 325);
+            check(!client.level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, road).isEmpty(),
+                    "Uphill pursuit visible");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "hades-return.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 2860 || worldTicks == 2890) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            boolean build = worldTicks == 2890;
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayer(id);
+                var level = server.getLevel(TartarosWorld.KEY);
+                if (!build) {
+                    var data = Pantheon.of(p);
+                    p.setGameMode(GameType.CREATIVE);
+                    data.release(God.HADES);
+                    data.claim(God.ARES, id, p.getPlainTextName());
+                    data.seat(God.ARES).putInt("step", 15);
+                    p.teleportTo(level, -177.5, 96, 1.5, java.util.Set.of(), 45, 0, true);
+                } else {
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    dev.xylonity.olympus.common.ascent.RegionTrials.touch(p,
+                            dev.xylonity.olympus.common.ascent.RegionTrials.start(God.ARES));
+                    p.teleportTo(level, -182, 96, 5, java.util.Set.of(), 45, 0, true);
+                    var jamb = new BlockPos(-184, 96, 7);
+                    dev.xylonity.olympus.common.ascent.RegionTrials.touch(p, jamb);
+                    dev.xylonity.olympus.common.ascent.RegionTrials.touch(p, jamb);
+                    p.teleportTo(level, -179.5, 96, 1.5, java.util.Set.of(), 33, -10, true);
+                }
+            });
+        }
+        if (worldTicks == 2950) {
+            var area = new net.minecraft.world.phys.AABB(-188, 95, 7, -181, 100, 14);
+            check(client.level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, area).size() == 3,
+                    "Three villagers inside the outpost");
+            for (int y = 96; y < 98; y++) check(client.level.getBlockState(new BlockPos(-185, y, 7))
+                    .is(dev.xylonity.olympus.registry.OlympusBlocks.BARRICADE.get()), "Built barricade " + y);
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "ares-outpost.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 3450) {
+            var area = new net.minecraft.world.phys.AABB(-191, 95, -5, -179, 100, 7);
+            var first = client.level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.Zombie.class, area);
+            check(first.size() == 4 && first.stream().anyMatch(m -> m.getZ() > 3), "First wave approaches the north wall");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "ares-raid.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 3460 || worldTicks == 3510) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            boolean dive = worldTicks == 3510;
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayer(id);
+                var level = server.getLevel(TartarosWorld.KEY);
+                var data = Pantheon.of(p);
+                if (!dive) {
+                    data.release(God.ARES);
+                    data.claim(God.POSEIDON, id, p.getPlainTextName());
+                    data.seat(God.POSEIDON).putInt("step", 16);
+                    p.teleportTo(level, 269.5, 115, 10.5, java.util.Set.of(), -118, 26, true);
+                } else {
+                    data.seat(God.POSEIDON).putInt("progress", 7);
+                    data.seat(God.POSEIDON).putLong("attempt", level.getGameTime() + 400);
+                    p.teleportTo(level, 263.5, 102, 0.5, java.util.Set.of(), -110, 14, true);
+                }
+            });
+        }
+        if (worldTicks == 3505 || worldTicks == 3545) {
+            boolean dive = worldTicks == 3545;
+            check(client.level.getBlockState(new BlockPos(270, 101, -3)).is(Blocks.WATER), "Submerged port hatch");
+            check(client.level.getBlockState(new BlockPos(294, 106, 0)).is(Blocks.BELL), "Flagship bell");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, dive ? "poseidon-dive.png" : "poseidon-course.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 3546) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> server.getPlayerList().getPlayer(id).teleportTo(server.getLevel(TartarosWorld.KEY),
+                    268.5, 102, 0.5, java.util.Set.of(), 70, 0, true));
+        }
+        if (worldTicks == 3562) {
+            var area = new net.minecraft.world.phys.AABB(260, 100, -5, 268, 107, 6);
+            check(client.level.getEntitiesOfClass(net.minecraft.world.entity.monster.ElderGuardian.class, area).size() == 1,
+                    "One guardian pursues the swimmer");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "poseidon-hunter.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 3580) {
             client.options.fov().set(70);
             writeReport(true, "");
             finished = true;

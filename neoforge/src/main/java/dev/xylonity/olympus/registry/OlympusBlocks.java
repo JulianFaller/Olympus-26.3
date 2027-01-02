@@ -3,6 +3,7 @@ package dev.xylonity.olympus.registry;
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.block.AirCloudBlock;
 import dev.xylonity.olympus.common.block.TimeGateBlock;
+import dev.xylonity.olympus.common.block.TimeBridgeBlock;
 import dev.xylonity.olympus.common.block.DivineAnvilBlock;
 import dev.xylonity.olympus.common.block.ClimbingRoseBlock;
 import dev.xylonity.olympus.common.block.OlympusStairBlock;
@@ -37,7 +38,9 @@ public final class OlympusBlocks {
             properties -> properties.mapColor(MapColor.STONE).strength(2.0F, 7.0F).requiresCorrectToolForDrops().sound(SoundType.STONE));
     public static final DeferredBlock<Block> TIME_GATE = BLOCKS.registerBlock("time_gate", TimeGateBlock::new,
             properties -> properties.strength(-1.0F, 3600000.0F).pushReaction(PushReaction.IMMOVEABLE).noLootTable().noOcclusion().lightLevel(TimeGateBlock::light));
-    public static final DeferredBlock<Block> TIME_BRIDGE = BLOCKS.registerBlock("time_bridge", Block::new,
+    public static final DeferredBlock<Block> BARRICADE = BLOCKS.registerBlock("barricade", Block::new,
+            properties -> properties.strength(-1.0F, 3600000.0F).pushReaction(PushReaction.IMMOVEABLE).noLootTable().sound(SoundType.METAL));
+    public static final DeferredBlock<Block> TIME_BRIDGE = BLOCKS.registerBlock("time_bridge", TimeBridgeBlock::new,
             properties -> properties.strength(-1.0F, 3600000.0F).pushReaction(PushReaction.IMMOVEABLE).noLootTable());
     public static final DeferredBlock<Block> TIME_BRIDGE_CRACKED = BLOCKS.registerBlock("time_bridge_cracked", Block::new,
             properties -> properties.strength(-1.0F, 3600000.0F).pushReaction(PushReaction.IMMOVEABLE).noLootTable().lightLevel(state -> 9));

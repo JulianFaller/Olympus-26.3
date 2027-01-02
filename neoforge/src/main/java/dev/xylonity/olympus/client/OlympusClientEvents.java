@@ -397,7 +397,8 @@ public final class OlympusClientEvents {
         if (player != client.player) return;
         var input = event.getInput();
         input.keyPresses = flight.update(input.keyPresses, ClientPreferences.toggleFlight && client.gui.screen() == null
-                && player.isAlive() && player.isFallFlying() && player.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get()));
+                && player.isAlive() && player.isFallFlying() && !player.isInWater()
+                && player.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get()));
     }
 
     @SubscribeEvent
@@ -463,7 +464,7 @@ public final class OlympusClientEvents {
             prevBank = bank = flight.updateRoll(0, false);
         } else if (!minecraft.isPaused()) {
             prevBank = bank;
-            boolean banking = ClientPreferences.bank && pilot.isFallFlying()
+            boolean banking = ClientPreferences.bank && pilot.isFallFlying() && !pilot.isInWater()
                     && pilot.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get());
             bank = banking ? flight.updateRoll(pilot.getYRot(), true) : flight.decayRoll();
         }

@@ -41,6 +41,12 @@ public final class StructureDiscoveries {
             // All pieces of one structure share the same origin chunk, even across chunk borders.
             var seen = player.getData(OlympusAttachments.DISCOVERIES);
             String key = level.dimension().identifier() + "/" + id + "/" + start.getChunkPos().pack();
+            var hidden = seen.getCompoundOrEmpty("hidden");
+            if (hidden.contains(key)) {
+                hidden.remove(key);
+                if (hidden.isEmpty()) seen.remove("hidden");
+                else seen.put("hidden", hidden);
+            }
             boolean firstVisit = !seen.contains(key);
             LandmarkRewards.visit(player, id.getPath(), start, firstVisit);
             if (seen.get(key) instanceof LongTag) continue;

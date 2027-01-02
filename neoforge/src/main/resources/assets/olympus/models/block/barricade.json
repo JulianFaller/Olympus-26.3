@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "olympus:block/ash_bricks",
+    "top": "olympus:block/bronze_plate",
+    "side": "minecraft:block/chiseled_copper"
+  }
+}

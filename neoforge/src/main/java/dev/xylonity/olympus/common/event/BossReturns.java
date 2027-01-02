@@ -159,9 +159,45 @@ public final class BossReturns extends SavedData {
         return ready;
     }
 
+    private static String unknownKey(String id) {
+        long hash = 0xcbf29ce484222325L;
+        for (int i = 0; i < id.length(); i++) {
+            hash = (hash ^ id.charAt(i)) * 0x100000001b3L;
+        }
+        return "unknown/" + Long.toHexString(hash);
+    }
+
+    public static int forget(ServerPlayer player, String site) {
+        var seen = player.getData(OlympusAttachments.DISCOVERIES);
+        var hidden = seen.getCompoundOrEmpty("hidden");
+        if (site.startsWith("unknown/")) {
+            var data = player.level().getDataStorage().computeIfAbsent(TYPE);
+            boolean matched = false;
+            for (String key : data.pending.keySet()) {
+                var pending = data.pending.getCompoundOrEmpty(key);
+                if (!pending.contains("ready")) continue;
+                String id = pending.getStringOr("discovery", key);
+                if (unknownKey(id).equals(site)) {
+                    hidden.putBoolean(id, true);
+                    hidden.putBoolean(key, true);
+                    matched = true;
+                }
+            }
+            if (!matched) return 0;
+            seen.put("hidden", hidden);
+            return 1;
+        }
+        if (!seen.contains(site)) return 0;
+        seen.remove(site);
+        hidden.putBoolean(site, true);
+        seen.put("hidden", hidden);
+        return 1;
+    }
+
     public static CompoundTag journal(ServerPlayer player) {
         var result = new CompoundTag();
         var seen = player.getData(OlympusAttachments.DISCOVERIES);
+        var hidden = seen.getCompoundOrEmpty("hidden");
         var level = player.level();
         var data = level.getDataStorage().computeIfAbsent(TYPE);
         long now = level.getOverworldClockTime();
@@ -202,7 +238,7 @@ public final class BossReturns extends SavedData {
                     entry.putLong("home", pending.getLongOr("home", 0));
                     entry.remove("approximate");
                 }
-            } else if (ready > now) {
+            } else if (ready > now && !hidden.contains(id) && !hidden.contains(key)) {
                 // Never send an undiscovered site's packed position or its saved key.
                 if (!pending.contains("temple") && (!key.startsWith(prefix) || key.lastIndexOf('/') <= prefix.length())) continue;
                 var summary = new CompoundTag();
@@ -210,7 +246,7 @@ public final class BossReturns extends SavedData {
                         : key.substring(prefix.length(), key.lastIndexOf('/'));
                 summary.putString("dungeon", name);
                 summary.putLong("ready", ready);
-                result.put("unknown/" + result.size(), summary);
+                result.put(unknownKey(id), summary);
             }
         }
         return result;

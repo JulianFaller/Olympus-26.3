@@ -2,7 +2,9 @@ package dev.xylonity.olympus.mixins;
 
 import dev.xylonity.olympus.common.event.BossScaling;
 import dev.xylonity.olympus.registry.OlympusAttachments;
+import dev.xylonity.olympus.registry.OlympusItems;
 import dev.xylonity.olympus.registry.OlympusMobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -45,6 +47,14 @@ public abstract class LivingEntityMixin {
         if (hadesInvisible != Boolean.TRUE.equals(entity.getExistingDataOrNull(OlympusAttachments.HADES_INVISIBLE))) {
             if (hadesInvisible) entity.setData(OlympusAttachments.HADES_INVISIBLE, true);
             else entity.removeData(OlympusAttachments.HADES_INVISIBLE);
+        }
+    }
+
+    @Inject(method = "canGlide(Z)Z", at = @At("HEAD"), cancellable = true)
+    private void olympus$disableIcarusWingsInWater(boolean isNeoForgeConnection, CallbackInfoReturnable<Boolean> callback) {
+        LivingEntity entity = (LivingEntity) (Object) this;
+        if (entity.isInWater() && entity.getItemBySlot(EquipmentSlot.CHEST).is(OlympusItems.ICARUS_WINGS.get())) {
+            callback.setReturnValue(false);
         }
     }
 

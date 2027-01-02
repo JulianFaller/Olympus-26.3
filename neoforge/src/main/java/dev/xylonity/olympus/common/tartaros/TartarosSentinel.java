@@ -7,6 +7,7 @@ import dev.xylonity.olympus.registry.OlympusEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.Difficulty;
@@ -63,6 +64,58 @@ public final class TartarosSentinel extends Monster {
         }
     }
 
+    private java.util.UUID commander;
+    private int chargeLife;
+    private boolean raider;
+
+    public void raid(ServerPlayer player) {
+        commander = player.getUUID();
+        raider = true;
+        xpReward = 0;
+        setTarget(player);
+        refreshCharge();
+    }
+
+    public boolean isRaiderOf(ServerPlayer player) {
+        return raider && player.getUUID().equals(commander);
+    }
+
+    public void leadCharge(ServerPlayer player) {
+        commander = player.getUUID();
+        setNoAi(true);
+        setNoGravity(true);
+        setGlowingTag(true);
+        setYRot(-90);
+        setYBodyRot(-90);
+        refreshCharge();
+    }
+
+    public boolean isLeaderOf(ServerPlayer player) {
+        return !raider && player.getUUID().equals(commander);
+    }
+
+    public void thrust() {
+        swingForAttack(InteractionHand.MAIN_HAND);
+    }
+
+    public void refreshCharge() {
+        chargeLife = 10;
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return commander == null && super.shouldBeSaved();
+    }
+
+    @Override
+    public void tick() {
+        if (commander != null && --chargeLife <= 0) {
+            discard();
+            return;
+        }
+        super.tick();
+    }
+
     private final Region region;
     private int windup;
     private int recovery;
@@ -106,6 +159,7 @@ public final class TartarosSentinel extends Monster {
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
+        if (commander != null && !raider) return false;
         Vec3 origin = source.getSourcePosition();
         if (region == Region.BATTLEFIELD && recovery == 0 && origin != null && !source.is(DamageTypeTags.BYPASSES_SHIELD)
                 && Vec3.directionFromRotation(0, yBodyRot).dot(origin.subtract(position()).horizontal().normalize()) > 0.5) {

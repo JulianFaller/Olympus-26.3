@@ -13,6 +13,10 @@ public final class Pantheon extends SavedData {
     public static final SavedDataType<Pantheon> TYPE = new SavedDataType<>(Olympus.of("pantheon"),
             () -> new Pantheon(new CompoundTag()), CompoundTag.CODEC.xmap(Pantheon::new, data -> data.root.copy()));
     private final CompoundTag root;
+    final TideChase chase = new TideChase();
+    final TideVolley volley = new TideVolley();
+    final OutpostRaid raid = new OutpostRaid();
+    final PrisonEscort prison = new PrisonEscort();
     final java.util.List<Tsunami> waves = new java.util.ArrayList<>();
     // Confirmations are deliberately short lived and never survive a world reload.
     KronosInvitation invitation;
@@ -94,6 +98,12 @@ public final class Pantheon extends SavedData {
 
     public void release(God god) {
         if (god == God.POSEIDON) waves.clear();
+        if (god == God.POSEIDON) {
+            volley.clear();
+            chase.clear();
+        }
+        if (god == God.ARES) raid.clear();
+        if (god == God.HADES) prison.clear(seat(god));
         root.remove(god.id());
         setDirty();
     }

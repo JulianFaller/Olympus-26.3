@@ -30,13 +30,17 @@ public final class PortalTravel {
     public static final BlockPos EXIT = ARRIVAL.south(6);
     private static final String LEDGE = "olympus:last_ledge";
 
-    private record Site(ServerLevel level, BlockPos pos, boolean large) {
+    private record Site(ServerLevel level, BlockPos pos, boolean large, boolean platform) {
+        Site(ServerLevel level, BlockPos pos, boolean large) {
+            this(level, pos, large, false);
+        }
+
         Site(ServerLevel level, BlockPos pos) {
             this(level, pos, false);
         }
 
         java.util.List<KronosGate.Cell> cells() {
-            return large ? KronosGate.LARGE : KronosGate.SMALL;
+            return large ? KronosGate.LARGE : platform ? KronosGate.SUPPORTED : KronosGate.SMALL;
         }
 
         CompoundTag save() {
@@ -45,6 +49,7 @@ public final class PortalTravel {
             tag.putLong("pos", pos.asLong());
             tag.putBoolean("large", large);
             tag.putBoolean("rift", true);
+            if (platform) tag.putBoolean("platform", true);
             return tag;
         }
 
@@ -52,7 +57,8 @@ public final class PortalTravel {
             if (!tag.contains("pos")) return null;
             for (var level : server.getAllLevels()) {
                 if (level.dimension().identifier().toString().equals(tag.getStringOr("dimension", ""))) {
-                    return new Site(level, BlockPos.of(tag.getLongOr("pos", 0)), tag.getBooleanOr("large", false));
+                    return new Site(level, BlockPos.of(tag.getLongOr("pos", 0)), tag.getBooleanOr("large", false),
+                            tag.getBooleanOr("platform", false));
                 }
             }
             return null;
@@ -132,27 +138,34 @@ public final class PortalTravel {
         var state = data.afterHours();
         var target = Site.read(server, state.getCompoundOrEmpty("pendingPortal"));
         if (target == null) return;
-        var safe = find(target.level, target.pos, true);
-        if (safe == null) {
+        var site = gateSite(target.level, target.pos);
+        if (site == null) {
             if (announceFailure) server.getPlayerList().broadcastSystemMessage(
                     Component.translatable("ascent.gate.blocked", target.label()), false);
             return;
         }
-        var site = new Site(target.level, safe, KronosGate.fits(target.level, safe));
         if (!site.open()) return;
         state.put("portal", site.save());
         state.remove("pendingPortal");
         state.remove("previousPortal");
         state.remove("legacyPortal");
         data.setDirty();
-        if (!state.contains("victory")) site.level.playSound(null, safe, OlympusSounds.TIME_BELL.get(), SoundSource.BLOCKS, 2, 0.6F);
+        if (!state.contains("victory")) site.level.playSound(null, site.pos, OlympusSounds.TIME_BELL.get(), SoundSource.BLOCKS, 2, 0.6F);
         server.getPlayerList().broadcastSystemMessage(Component.translatable("ascent.gate", site.label()), false);
+    }
+
+    static int ceiling(ServerLevel level) {
+        int max = level.getMaxY();
+        if (level.dimensionType().hasCeiling()) {
+            max = Math.min(max, level.getMinY() + level.dimensionType().logicalHeight() - 1);
+        }
+        return max;
     }
 
     static boolean safeColumn(ServerLevel level, BlockPos pos, int height) {
         var floor = pos.below();
         if (!level.getWorldBorder().isWithinBounds(pos) || floor.getY() < level.getMinY()
-                || pos.getY() + height - 1 > level.getMaxY()) return false;
+                || pos.getY() + height - 1 > ceiling(level)) return false;
         var base = level.getBlockState(floor);
         if (!base.isFaceSturdy(level, floor, Direction.UP) || !base.getFluidState().isEmpty()
                 || base.hasBlockEntity() || base.is(Blocks.MAGMA_BLOCK) || base.is(Blocks.CAMPFIRE)
@@ -164,26 +177,87 @@ public final class PortalTravel {
     }
 
     public static BlockPos find(ServerLevel level, BlockPos origin, boolean gate) {
-        BlockPos fallback = null;
+        if (gate) {
+            var site = gateSite(level, origin);
+            return site == null ? null : site.pos;
+        }
         for (var pos : BlockPos.withinManhattan(origin, 14)) {
-            if (pos.distSqr(origin) > 64 || !safeColumn(level, pos, gate ? 4 : 2)) continue;
-            if (gate) {
-                boolean clear = true;
-                for (var cell : BlockPos.betweenClosed(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))) {
-                    if (!safeColumn(level, cell, 4)) {
-                        clear = false;
-                        break;
+            if (pos.distSqr(origin) <= 64 && safeColumn(level, pos, 2)) return pos.immutable();
+        }
+        return null;
+    }
+
+    private static Site gateSite(ServerLevel level, BlockPos origin) {
+        // Preserve the clock's original search area and prefer the full arch there.
+        Site nearby = naturalSite(level, origin, 8, 8);
+        if (nearby != null) return nearby;
+        int radius = OlympusConfig.INSTANCE.gateSearchRadius.get();
+        Site wider = naturalSite(level, origin, radius, Math.min(16, radius));
+        if (wider != null) return wider;
+
+        // Open water, cliffs and void arenas. Work outwards and up before going down.
+        // Never create a landing on top of a dimension's bedrock ceiling.
+        int top = ceiling(level) - 2;
+        int bottom = level.getMinY() + 1;
+        var center = new BlockPos(origin.getX(), Math.clamp(origin.getY(), bottom, top), origin.getZ());
+        for (var pos : BlockPos.withinBoxByManhattanDistance(center, radius, 16, radius)) {
+            if (pos.getY() >= bottom && pos.getY() <= top && platformFits(level, pos)) {
+                return new Site(level, pos.immutable(), false, true);
+            }
+        }
+        // A completely buried or submerged clock may need a much larger vertical offset.
+        for (int dy = 17; dy <= top - bottom; dy++) {
+            for (int sign : new int[]{1, -1}) {
+                int y = center.getY() + sign * dy;
+                if (y < bottom || y > top) continue;
+                for (var pos : BlockPos.withinBoxByManhattanDistance(center.atY(y), 4, 0, 4)) {
+                    if (safeColumn(level, pos, 3) && clearLanding(level, pos, 3)) {
+                        return new Site(level, pos.immutable());
                     }
-                }
-                if (!clear) continue;
-                if (!KronosGate.fits(level, pos)) {
-                    if (fallback == null) fallback = pos.immutable();
-                    continue;
+                    if (platformFits(level, pos)) return new Site(level, pos.immutable(), false, true);
                 }
             }
-            return pos.immutable();
         }
-        return fallback;
+        return null;
+    }
+
+    private static Site naturalSite(ServerLevel level, BlockPos origin, int radius, int vertical) {
+        Site best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (var pos : BlockPos.withinBoxByManhattanDistance(origin, radius, vertical, radius)) {
+            double distance = pos.distSqr(origin);
+            int dy = pos.getY() - origin.getY();
+            double score = distance + 3.0 * dy * dy;
+            if (distance > radius * radius || score >= bestScore || !safeColumn(level, pos, 3)
+                    || !clearLanding(level, pos, 3)) continue;
+            boolean large = KronosGate.fits(level, pos);
+            // In the extended area a much nearer compact entrance beats a distant full arch.
+            if (!large) score += radius == 8 ? 257 : 36;
+            if (score >= bestScore) continue;
+            best = new Site(level, pos.immutable(), large);
+            bestScore = score;
+            if (score == 0) break;
+        }
+        return best;
+    }
+
+    private static boolean clearLanding(ServerLevel level, BlockPos pos, int height) {
+        for (var cell : BlockPos.betweenClosed(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))) {
+            if (!safeColumn(level, cell, height)) return false;
+        }
+        return true;
+    }
+
+    private static boolean platformFits(ServerLevel level, BlockPos pos) {
+        if (!level.getWorldBorder().isWithinBounds(pos.offset(-1, 0, -1))
+                || !level.getWorldBorder().isWithinBounds(pos.offset(1, 0, 1))) return false;
+        if (!level.isEmptyBlock(pos.below())) return false;
+        for (var block : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 2, 1))) {
+            if (!level.isEmptyBlock(block)) return false;
+        }
+        var slab = new net.minecraft.world.phys.AABB(pos.getX() - 1, pos.getY() - 1, pos.getZ() - 1,
+                pos.getX() + 2, pos.getY(), pos.getZ() + 2);
+        return level.getEntities((net.minecraft.world.entity.Entity) null, slab, entity -> entity.blocksBuilding).isEmpty();
     }
 
     private static BlockPos spawn(ServerLevel level) {
@@ -297,6 +371,9 @@ public final class PortalTravel {
             if (player.tickCount % 20 == 0 && pos.closerThan(new BlockPos(0, 96, -192), 50)) {
                 TartarosTerrain.ensureChains(level);
             }
+            if (player.tickCount % 20 == 0) {
+                TartarosTerrain.ensureTrials(level, pos);
+            }
             if (player.getY() < 4 && !player.isPassenger()) {
                 var last = BlockPos.of(player.getPersistentData().getLongOr(LEDGE, ARRIVAL.asLong()));
                 var safe = find(level, last, false);
@@ -312,11 +389,35 @@ public final class PortalTravel {
                     player.getPersistentData().putLong(LEDGE, pos.asLong());
                 }
             }
-            if (player.tickCount % 60 == 0 && EXIT.closerToCenterThan(player.position(), 10)) {
-                ensureExit(level);
-                player.sendSystemMessage(Component.translatable("ascent.gate.return"), true);
+            if (player.tickCount % 60 == 0 && EXIT.closerToCenterThan(player.position(), 10)) ensureExit(level);
+            if (player.tickCount % 20 == 0 && ARRIVAL.closerToCenterThan(player.position(), 46)
+                    && Math.abs(player.getY() - 96) < 14) {
+                var look = player.getLookAngle().multiply(1, 0, 1).normalize();
+                var toPortal = Vec3.atCenterOf(EXIT).subtract(player.position()).multiply(1, 0, 1);
+                boolean returnHint = toPortal.lengthSqr() < 100 && toPortal.normalize().dot(look) > 0.85;
+                var route = OlympusConfig.INSTANCE.showTrialDirections.get() ? directionLabel(player, look) : null;
+                if (returnHint) {
+                    var label = Component.translatable("ascent.gate.return");
+                    if (route != null) label.append("   ·   ").append(route);
+                    player.sendOverlayMessage(label);
+                } else if (route != null) {
+                    player.sendOverlayMessage(route);
+                }
             }
         }
         if (level.getBlockState(pos).is(OlympusBlocks.TIME_GATE.get())) travel(player);
     }
+
+    private static Component directionLabel(ServerPlayer player, Vec3 look) {
+        for (var gate : TrialGate.ALL) {
+            var toward = Vec3.atCenterOf(gate.at(0, 96, 47)).subtract(player.position()).multiply(1, 0, 1).normalize();
+            if (toward.dot(look) > 0.9) {
+                return Component.translatable("ascent.direction." + gate.id)
+                        .withStyle(style -> style.withColor(net.minecraft.network.chat.TextColor.fromRgb(gate.color)));
+            }
+        }
+        return null;
+    }
+
+    private PortalTravel() {}
 }

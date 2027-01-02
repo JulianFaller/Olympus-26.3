@@ -97,8 +97,11 @@ public final class ArtifactSets {
     private static boolean fly(ServerPlayer player, ItemStack wings) {
         int max = CONFIG.icarusHeatSeconds.get() * 20;
         int heat = heat(wings);
-        boolean high = player.isFallFlying() && player.getY() >= CONFIG.icarusHeatHeight.get();
-        if (heat == 0 && !player.isFallFlying()) return false;
+        boolean inWater = player.isInWater();
+        if (inWater && player.isFallFlying()) player.stopFallFlying();
+        boolean flying = !inWater && player.isFallFlying();
+        boolean high = flying && player.getY() >= CONFIG.icarusHeatHeight.get();
+        if (heat == 0 && !flying) return false;
         if (heat > 0 || high) {
             int previous = heat;
             heat = Math.clamp(heat + (high ? 1 : -2), 0, max);
@@ -108,7 +111,7 @@ public final class ArtifactSets {
                 player.sendOverlayMessage(Component.translatable("olympus.icarus.heat", 80));
             }
         }
-        if (!player.isFallFlying()) return false;
+        if (!flying) return false;
         if (heat >= max) {
             // Melt the equipped pair even with Unbreaking. A replacement starts cold.
             player.onEquippedItemBroken(wings.split(1), EquipmentSlot.CHEST);
