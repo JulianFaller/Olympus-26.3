@@ -1,5 +1,6 @@
 package dev.xylonity.olympus.mixins;
 
+import dev.xylonity.olympus.common.event.BossScaling;
 import dev.xylonity.olympus.registry.OlympusAttachments;
 import dev.xylonity.olympus.registry.OlympusMobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -13,6 +14,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+
+    @Inject(method = "getMaxHealth", at = @At("RETURN"), cancellable = true)
+    private void olympus$encounterHealth(CallbackInfoReturnable<Float> callback) {
+        if ((Object) this instanceof BossScaling.ParticipantBoss && callback.getReturnValueF() >= 1024F) {
+            callback.setReturnValue(BossScaling.cappedHealth((LivingEntity) (Object) this, callback.getReturnValueF()));
+        }
+    }
 
     @Inject(method = "canBeSeenAsEnemy", at = @At("HEAD"), cancellable = true)
     private void olympus$hideEntitiesWithHadesInvisibility(final CallbackInfoReturnable<Boolean> callback) {

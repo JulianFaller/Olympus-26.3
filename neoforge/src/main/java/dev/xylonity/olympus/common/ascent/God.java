@@ -76,14 +76,25 @@ public enum God {
             new Trial("kill", "olympus:hoplite_captain", 2),
             new Trial("spear", "monster", 30)));
 
-    public record Trial(String kind, String target, int total) {}
+    public record Trial(String kind, String target, int total) {
+        public boolean implemented() {
+            return !kind.equals("pending");
+        }
+    }
+
+    public static final int ASCENT = 15;
+    public static final int STEPS = 30;
+
+    public String trialId(int step) {
+        return AfterHoursTrials.id(this, step);
+    }
 
     public final List<Supplier<? extends Item>> relics;
     public final List<Trial> trials;
 
     God(List<Supplier<? extends Item>> relics, List<Trial> trials) {
         this.relics = relics;
-        this.trials = trials;
+        this.trials = AfterHoursTrials.extend(this, trials);
     }
 
     public String id() {
@@ -103,13 +114,48 @@ public enum God {
         return Component.translatable("ascent." + id());
     }
 
+    public DivineArmor armor(int chapter) {
+        return switch (this) {
+            case ZEUS -> switch (chapter) {
+                case 6 -> ZEUS_BOOTS.get();
+                case 7 -> ZEUS_LEGGINGS.get();
+                case 8 -> ZEUS_CHESTPLATE.get();
+                case 9 -> ZEUS_DIVINE_HELMET.get();
+                default -> throw new IllegalArgumentException("Armor chapter " + chapter);
+            };
+            case POSEIDON -> switch (chapter) {
+                case 6 -> POSEIDON_BOOTS.get();
+                case 7 -> POSEIDON_LEGGINGS.get();
+                case 8 -> POSEIDON_CHESTPLATE.get();
+                case 9 -> POSEIDON_DIVINE_HELMET.get();
+                default -> throw new IllegalArgumentException("Armor chapter " + chapter);
+            };
+            case HADES -> switch (chapter) {
+                case 6 -> HADES_BOOTS.get();
+                case 7 -> HADES_LEGGINGS.get();
+                case 8 -> HADES_CHESTPLATE.get();
+                case 9 -> HADES_DIVINE_HELMET.get();
+                default -> throw new IllegalArgumentException("Armor chapter " + chapter);
+            };
+            case ARES -> switch (chapter) {
+                case 6 -> ARES_BOOTS.get();
+                case 7 -> ARES_LEGGINGS.get();
+                case 8 -> ARES_CHESTPLATE.get();
+                case 9 -> ARES_DIVINE_HELMET.get();
+                default -> throw new IllegalArgumentException("Armor chapter " + chapter);
+            };
+        };
+    }
+
     public ItemStack rewardStack(int chapter) {
-        if (chapter == 0 || chapter == 4) return ItemStack.EMPTY;
+        if (chapter >= 5 && chapter <= 8) return armor(chapter + 1).getDefaultInstance();
+        if (chapter <= 0 || chapter >= 4) return ItemStack.EMPTY;
         if (this == POSEIDON && chapter == 3) return Items.TRIDENT.getDefaultInstance();
         return relics.get(chapter - 1).get().getDefaultInstance();
     }
 
     public Component reward(int chapter) {
+        if (chapter >= 9) return Component.translatable("ascent.pending");
         if (this == ZEUS && chapter == 4) {
             var config = OlympusConfig.INSTANCE;
             return Component.translatable("ascent.zeus.ultimate", config.zeusStormRadius.get(), config.zeusStormSeconds.get());

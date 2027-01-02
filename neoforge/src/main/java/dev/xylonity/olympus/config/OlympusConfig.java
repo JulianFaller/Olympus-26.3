@@ -188,6 +188,14 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue ultimateDuration;
     public final ModConfigSpec.IntValue ultimateRadius;
     public final ModConfigSpec.IntValue ultimateDamage;
+    public final ModConfigSpec.IntValue anchorSeconds;
+    public final ModConfigSpec.IntValue conductorSeconds;
+    public final ModConfigSpec.IntValue spireSeconds;
+    public final ModConfigSpec.IntValue divineBootsDefense;
+    public final ModConfigSpec.IntValue divineLeggingsDefense;
+    public final ModConfigSpec.IntValue divineChestDefense;
+    public final ModConfigSpec.IntValue divineHelmetDefense;
+    public final ModConfigSpec.DoubleValue divineToughness;
     public final ModConfigSpec.IntValue relicCooldown;
     public final ModConfigSpec.IntValue thunderboltCooldown;
     public final ModConfigSpec.BooleanValue creativeRelics;
@@ -217,7 +225,73 @@ public final class OlympusConfig {
     public final ModConfigSpec.IntValue springHearts;
     public final ModConfigSpec.IntValue springSpeedPercent;
 
+    public final ModConfigSpec.DoubleValue bossHealthPerPlayer;
+    public final ModConfigSpec.DoubleValue bossDamagePerPlayer;
+    public final ModConfigSpec.DoubleValue bossDamageCap;
+    public final ModConfigSpec.IntValue bossGraceSeconds;
+    public final ModConfigSpec.IntValue bossParticipationRadius;
+    public final ModConfigSpec.IntValue kronosInvitationSeconds;
+    public final ModConfigSpec.IntValue kronosInvitationRadius;
+
+    public final ModConfigSpec.IntValue tartarosCycleTicks;
+    public final ModConfigSpec.IntValue tartarosWarningTicks;
+
+    public final ModConfigSpec.IntValue keeperHealth, diverHealth, shadeHealth, ashGuardHealth;
+    public final ModConfigSpec.IntValue keeperStrike, diverPull, shadeStrike, ashGuardStrike;
+    public final ModConfigSpec.IntValue tartarosRegionCap, tartarosSpawnInterval;
+
+    public final ModConfigSpec.IntValue gateCooldownTicks, abyssDamage;
+
     private OlympusConfig(final ModConfigSpec.Builder builder) {
+        builder.push("tartarosTravel");
+        gateCooldownTicks = builder.defineInRange("gateCooldownTicks", 60, 10, 1200);
+        abyssDamage = builder.defineInRange("abyssDamage", 4, 0, 100);
+        builder.pop();
+
+        builder.push("tartarosEncounters");
+        keeperHealth = builder.defineInRange("keeperHealth", 32, 1, 1000);
+        diverHealth = builder.defineInRange("diverHealth", 26, 1, 1000);
+        shadeHealth = builder.defineInRange("shadeHealth", 24, 1, 1000);
+        ashGuardHealth = builder.defineInRange("ashGuardHealth", 36, 1, 1000);
+        keeperStrike = builder.defineInRange("keeperStrike", 6, 1, 100);
+        diverPull = builder.defineInRange("diverPullBlocks", 4, 1, 8);
+        shadeStrike = builder.defineInRange("shadeStrike", 5, 1, 100);
+        ashGuardStrike = builder.defineInRange("ashGuardStrike", 7, 1, 100);
+        tartarosRegionCap = builder.defineInRange("regionPopulationCap", 6, 0, 32);
+        tartarosSpawnInterval = builder.defineInRange("spawnIntervalTicks", 180, 40, 12000);
+        builder.pop();
+
+        builder.push("zeusTrial");
+        anchorSeconds = builder.defineInRange("anchorSeconds", 10, 1, 600);
+        conductorSeconds = builder.defineInRange("conductorSeconds", 18, 1, 600);
+        spireSeconds = builder.defineInRange("spireSeconds", 12, 1, 600);
+        divineBootsDefense = builder.defineInRange("bootsDefense", 3, 0, 20);
+        divineToughness = builder.defineInRange("armorToughness", 3.5D, 0D, 20D);
+        builder.pop();
+
+        builder.push("divineArmor");
+        divineLeggingsDefense = builder.defineInRange("leggingsDefense", 6, 0, 20);
+        divineChestDefense = builder.defineInRange("chestDefense", 8, 0, 20);
+        divineHelmetDefense = builder.defineInRange("helmetDefense", 3, 0, 20);
+        builder.pop();
+
+        builder.push("thirteenthHour");
+        tartarosCycleTicks = builder.comment("Full bridge cycle in server ticks. Rising starts at 80%, crossing at 85%.")
+                .defineInRange("cycleTicks", 12000, 1200, 1200000);
+        tartarosWarningTicks = builder.comment("Final warning in ticks, capped at half the crossing window.")
+                .defineInRange("warningTicks", 200, 20, 60000);
+        builder.pop();
+
+        builder.push("encounters");
+        bossHealthPerPlayer = builder.defineInRange("healthPerExtraPlayer", 0.65D, 0D, 10D);
+        bossDamagePerPlayer = builder.defineInRange("damagePerExtraPlayer", 0.08D, 0D, 10D);
+        bossDamageCap = builder.defineInRange("maxDamageBonus", 0.40D, 0D, 10D);
+        bossGraceSeconds = builder.defineInRange("graceSeconds", 30, 0, 3600);
+        bossParticipationRadius = builder.defineInRange("participationRadius", 48, 16, 256);
+        kronosInvitationSeconds = builder.defineInRange("invitationSeconds", 120, 10, 3600);
+        kronosInvitationRadius = builder.defineInRange("invitationRadius", 16, 6, 48);
+        builder.pop();
+
         builder.push("landmarks");
         forgeCooldownDays = builder.comment("Minecraft days between enchantments per player and forge.")
                 .defineInRange("forgeCooldownDays", 5, 0, 365);

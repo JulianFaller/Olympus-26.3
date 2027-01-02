@@ -8,6 +8,9 @@ version = "1.0.0"
 displayName = "Olympus regression tests"
 authors = "Olympus contributors"
 
+[[mixins]]
+config = "olympus_tests.mixins.json"
+
 [[dependencies.olympus_tests]]
 modId = "olympus"
 type = "required"

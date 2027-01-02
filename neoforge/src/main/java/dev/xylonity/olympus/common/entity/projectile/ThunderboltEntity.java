@@ -84,6 +84,9 @@ public final class ThunderboltEntity extends ThrowableItemProjectile {
         if (getOwner() instanceof ServerPlayer player && player.level() == serverLevel
                 && !outOfRange() && Relics.allowed(player, getItem())) {
             Vec3 point = hit.getLocation();
+            if (hit instanceof net.minecraft.world.phys.BlockHitResult block) {
+                dev.xylonity.olympus.common.ascent.ZeusTrial.hit(player, block.getBlockPos());
+            }
             Powers.bolt(player, point);
             serverLevel.playSound(null, point.x, point.y, point.z, OlympusSounds.ZEUS_BRACERS_LIGHTNING_STRIKE.get(),
                     SoundSource.PLAYERS, 1, 1);

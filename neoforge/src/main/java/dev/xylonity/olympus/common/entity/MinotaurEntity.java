@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.common.entity;
 
 import dev.xylonity.olympus.common.event.BossHealth;
+import dev.xylonity.olympus.common.event.BossScaling;
 
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -38,7 +39,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
-public final class MinotaurEntity extends Monster implements GeoEntity {
+public final class MinotaurEntity extends Monster implements GeoEntity, BossScaling.ParticipantBoss {
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");

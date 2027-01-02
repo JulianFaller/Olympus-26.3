@@ -9,6 +9,9 @@ import dev.xylonity.olympus.common.block.LockedChestBlock;
 import dev.xylonity.olympus.common.event.DungeonLoot;
 import dev.xylonity.olympus.common.event.PersonalChest;
 import dev.xylonity.olympus.common.ascent.Pantheon;
+import dev.xylonity.olympus.common.tartaros.PortalTravel;
+import dev.xylonity.olympus.common.tartaros.TartarosWorld;
+import dev.xylonity.olympus.common.tartaros.TartarosCycle;
 import dev.xylonity.olympus.client.AscentHud;
 import dev.xylonity.olympus.client.ClientPreferences;
 import dev.xylonity.olympus.client.FlightControl;
@@ -28,6 +31,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
+import dev.xylonity.olympus.registry.OlympusBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleOptions;
@@ -103,6 +107,15 @@ public final class OlympusClientTests {
         if (client.level == null || client.player == null || client.getSingleplayerServer() == null) return;
         worldTicks++;
         if (worldTicks == 10) {
+            var rising = dev.xylonity.olympus.common.tartaros.TartarosCycle.phaseAt(0, 9900, 12000, 200);
+            check(!dev.xylonity.olympus.client.TimeEffects.accepts(rising, client.level.dimension().identifier(), 9900)
+                    && dev.xylonity.olympus.client.TimeEffects.accepts(rising, rising.dimension(), 9900)
+                    && !dev.xylonity.olympus.client.TimeEffects.accepts(rising, rising.dimension(), 10200),
+                    "Bridge rejects wrong dimension and expired phases");
+            check(dev.xylonity.olympus.client.TimeEffects.drop(rising, 0, 0) > 0.99
+                    && dev.xylonity.olympus.client.TimeEffects.drop(rising, 600, 0) == 0,
+                    "Floating rubble aligns with the collision plane at the bell");
+
             checkOlympusKeys(client);
             check(client.getShaderManager().isPostEffectValid(STUN, LevelTargetBundle.MAIN_TARGETS), "Lightning post-effect definition loaded");
             check(client.getShaderManager().getPostChain(STUN, LevelTargetBundle.MAIN_TARGETS) != null, "Lightning post-effect compiled");
@@ -120,7 +133,7 @@ public final class OlympusClientTests {
             }
             client.getSingleplayerServer().execute(() -> setupScene(client));
         }
-        if (worldTicks > 30 && itemIndex < OlympusItems.ITEMS.getEntries().size() && (worldTicks - 31) % 5 == 0) {
+        if (worldTicks > 30 && itemIndex < OlympusItems.ITEMS.getEntries().size() && (worldTicks - 31) % 3 == 0) {
             var entries = new ArrayList<>(OlympusItems.ITEMS.getEntries());
             var item = entries.get(itemIndex++).get();
             client.getSingleplayerServer().execute(() -> {
@@ -152,6 +165,7 @@ public final class OlympusClientTests {
                     check(stats != null && !stats.getString().contains("olympus.set.") && !stats.getString().contains("%s"),
                             "Relic comparison " + relic.get());
                 }
+                check(option.trials.size() == 30 && option.rewardStack(9).isEmpty(), "Locked chapters");
                 for (var trial : option.trials) {
                     var hint = dev.xylonity.olympus.client.AscentScreen.trialHint(trial).getString();
                     check(!hint.isBlank() && !hint.contains("ascent.hint."), "Quest hint " + option + " " + trial.target());
@@ -265,12 +279,16 @@ public final class OlympusClientTests {
             client.getSingleplayerServer().execute(() -> {
                 var player = client.getSingleplayerServer().getPlayerList().getPlayer(client.player.getUUID());
                 var warning = new net.minecraft.nbt.CompoundTag();
-                warning.putInt("kronosWarning", 2);
+                warning.putString("god", "ZEUS");
+                warning.putBoolean("unlocked", true);
+                warning.putInt("step", 30);
                 PacketDistributor.sendToPlayer(player, new dev.xylonity.olympus.common.ascent.AscentView(warning));
             });
         }
         if (worldTicks == 185) {
-            check(client.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen, "Small party warning");
+            check(client.gui.screen() instanceof dev.xylonity.olympus.client.AscentScreen, "Chapter X journal");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "after-hours-journal.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
             client.gui.setScreen(null);
         }
         if (worldTicks == 195 || worldTicks == 235) {
@@ -1071,6 +1089,22 @@ public final class OlympusClientTests {
             }
             check(dev.xylonity.olympus.client.DiscoveryTitle.visible(), "Parthenon title follows the arena title");
         }
+        if (worldTicks == 1375) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                long now = player.level().getGameTime();
+                var center = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(12));
+                PacketDistributor.sendToPlayer(player, new dev.xylonity.olympus.network.payload.TimeEffectPayload(
+                        now, Olympus.of("victory"), player.level().dimension().identifier(), center, new Vec3(0, 0, -1),
+                        now, now + 80, TartarosCycle.Phase.OPEN));
+            });
+        }
+        if (worldTicks == 1440) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "after-hours-victory.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
         if (worldTicks == 1450) {
             net.minecraft.client.Screenshot.grab(client.gameDirectory, "unlocked-chests.png",
                     client.gameRenderer.mainRenderTarget(), 1, _ -> {});
@@ -1088,6 +1122,186 @@ public final class OlympusClientTests {
                     client.gameRenderer.mainRenderTarget(), 1, _ -> {});
             check(!dev.xylonity.olympus.client.DiscoveryTitle.visible(), "Both titles fade without repeating");
             CHECKS.add("Entity renderers, custom particle groups, Curios glow/glint and payload handlers exercised");
+        }
+        if (worldTicks == 1480) {
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                player.setGameMode(GameType.CREATIVE);
+                var site = player.blockPosition().above(15);
+                for (var pos : BlockPos.betweenClosed(site.offset(-19, -1, -19), site.offset(19, -1, 19))) {
+                    player.level().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState());
+                }
+                // The copied test world can retain old blocks. Force an obstruction and use
+                // the server-selected alternative, just as a player would via the journal.
+                for (var pos : BlockPos.betweenClosed(site.offset(-8, 0, -8), site.offset(8, 12, 8))) {
+                    player.level().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+                }
+                for (var grass : BlockPos.betweenClosed(site.offset(-8, 0, -8), site.offset(8, 0, 8))) {
+                    player.level().setBlockAndUpdate(grass, net.minecraft.world.level.block.Blocks.SHORT_GRASS.defaultBlockState());
+                }
+                player.level().setBlockAndUpdate(site.offset(1, 0, 1), net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState());
+                PortalTravel.started(player.level());
+                PortalTravel.won(player.level(), site);
+                var data = Pantheon.get(server);
+                data.afterHours().putLong("cycleStart", player.level().getGameTime() - 9950);
+                player.setPortalCooldown(0);
+                var gate = BlockPos.of(data.afterHours().getCompoundOrEmpty("portal").getLongOr("pos", 0));
+                if (gate.equals(site) || !player.level().getBlockState(gate).is(OlympusBlocks.TIME_GATE.get())) {
+                    throw new IllegalStateException("Blocked clock did not relocate");
+                }
+                player.teleportTo(gate.getX() + 0.5, gate.getY(), gate.getZ() + 0.5);
+            });
+        }
+        if (worldTicks == 1540) {
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> server.getPlayerList().getPlayer(id).teleportTo(.5, 96, -6.5));
+            client.player.setYRot(0);
+            client.player.setXRot(-16);
+        }
+        if (worldTicks == 1570) {
+            check(client.level.getBlockState(PortalTravel.EXIT.above(10)).is(OlympusBlocks.TIME_GATE.get()),
+                    "Large Tartaros gate crown");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "tartaros-gate.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 1580) {
+            check(client.level.dimension() == TartarosWorld.KEY, "Client arrived in Tartaros");
+            client.player.setYRot(180);
+            client.player.setXRot(-20);
+        }
+        if (worldTicks == 1610) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "tartaros-arrival.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                player.teleportTo(0.5, 96, -46.5);
+            });
+        }
+        if (worldTicks == 1630) {
+            client.player.setYRot(180);
+            client.player.setXRot(28);
+        }
+        if (worldTicks == 1650 || worldTicks == 1810) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "tartaros-bridge-" + worldTicks + ".png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 1815) {
+            check(client.level.getBlockState(TartarosCycle.EDGE).is(OlympusBlocks.TIME_BRIDGE.get()),
+                    "Client received bridge collision");
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                player.teleportTo(2.5, 96, 6.5);
+            });
+        }
+        if (worldTicks == 1900) {
+            check(client.level.dimension() == net.minecraft.world.level.Level.OVERWORLD, "Client returned through gate");
+            var gate = Pantheon.get(client.getSingleplayerServer()).afterHours().getCompoundOrEmpty("portal");
+            check(BlockPos.of(gate.getLongOr("pos", 0)).closerToCenterThan(client.player.position(), 3),
+                    "Client landed beside the active portal");
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new ItemStack(OlympusItems.ZEUS_BOOTS.get()));
+                player.teleportTo(server.getLevel(TartarosWorld.KEY), 0.5, 96, -178.5, java.util.Set.of(), 180, -10, true);
+            });
+        }
+        if (worldTicks == 1940) client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        if (worldTicks == 1960) {
+            check(client.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(OlympusItems.ZEUS_BOOTS.get()),
+                    "Zeus boots in feet slot");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "zeus-boots.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+        }
+        if (worldTicks == 1980) {
+            check(client.level.getBlockState(dev.xylonity.olympus.common.ascent.ZeusTrial.TIP)
+                    .is(net.minecraft.world.level.block.Blocks.SEA_LANTERN), "Visible spire");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "zeus-chains.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 1985) {
+            var state = new net.minecraft.nbt.CompoundTag();
+            state.putString("god", "ZEUS");
+            state.putBoolean("unlocked", true);
+            state.putInt("step", 16);
+            state.putInt("progress", 1);
+            client.gui.setScreen(new dev.xylonity.olympus.client.AscentScreen(state));
+        }
+        if (worldTicks == 1995) {
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "zeus-vi.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            client.gui.screen().onClose();
+        }
+        if (worldTicks == 2000) {
+            if (!client.gui.hud.isHidden()) client.gui.hud.toggle();
+            var server = client.getSingleplayerServer();
+            var id = client.player.getUUID();
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(id);
+                var site = Pantheon.get(server).afterHours().getCompoundOrEmpty("portal");
+                var pos = BlockPos.of(site.getLongOr("pos", 0));
+                player.teleportTo(server.overworld(), pos.getX() - 3.5, pos.getY() + 1.5, pos.getZ() + 12.5,
+                        java.util.Set.of(), -162, -14, true);
+            });
+        }
+        if (worldTicks == 2050) {
+            var site = client.player.getData(dev.xylonity.olympus.registry.OlympusAttachments.ASCENT_STATUS)
+                    .getCompoundOrEmpty("portal");
+            check(site.getBooleanOr("large", false), "Large Kronos portal synchronized");
+            var pos = BlockPos.of(site.getLongOr("pos", 0));
+            check(client.level.getBlockState(pos.above(10)).is(OlympusBlocks.TIME_GATE.get()), "Crown visible");
+            net.minecraft.client.Screenshot.grab(client.gameDirectory, "kronos-gate.png",
+                    client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+        }
+        if (worldTicks == 2052) client.getWindow().setWindowed(864, 864);
+        if (worldTicks >= 2060 && worldTicks < 2220) {
+            var god = God.values()[(worldTicks - 2060) / 40];
+            int frame = (worldTicks - 2060) % 40;
+            if (frame == 0) {
+                var server = client.getSingleplayerServer();
+                var id = client.player.getUUID();
+                server.execute(() -> {
+                    var player = server.getPlayerList().getPlayer(id);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                    for (int chapter = 6; chapter <= 9; chapter++) {
+                        player.setItemSlot(god.armor(chapter).type.getSlot(), god.rewardStack(chapter - 1));
+                    }
+                });
+                client.options.fov().set(51);
+                client.player.setXRot(0);
+                client.player.setYRot(90);
+                client.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            }
+            client.player.yBodyRot = client.player.yBodyRotO = 103;
+            if (frame == 20) client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            if (frame == 17 || frame == 37) {
+                for (int chapter = 6; chapter <= 9; chapter++) {
+                    var item = god.armor(chapter);
+                    var stack = client.player.getItemBySlot(item.type.getSlot());
+                    var lines = stack.getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(client.level), client.player,
+                            net.minecraft.world.item.TooltipFlag.NORMAL);
+                    check(lines.stream().anyMatch(line -> line.getString().contains("[Shift]"))
+                            && lines.stream().noneMatch(line -> line.getString().contains("tooltip.olympus.")), "Armor tooltip " + item);
+                    check(stack.is(item) && stack.getHoverName().equals(god.reward(chapter - 1))
+                            && !stack.getHoverName().getString().contains("item.olympus"), "Armor " + item);
+                }
+                net.minecraft.client.Screenshot.grab(client.gameDirectory,
+                        god.id() + (frame == 17 ? "-armor.png" : "-cape.png"),
+                        client.gameRenderer.mainRenderTarget(), 1, _ -> {});
+            }
+        }
+        if (worldTicks == 2220) {
+            client.options.fov().set(70);
             writeReport(true, "");
             finished = true;
             client.stop();

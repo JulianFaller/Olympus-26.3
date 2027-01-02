@@ -26,6 +26,7 @@ public class OlympusNeoForge {
         OlympusAttachments.ATTACHMENTS.register(eventBus);
         OlympusEntities.ENTITIES.register(eventBus);
         OlympusBlocks.BLOCKS.register(eventBus);
+        dev.xylonity.olympus.common.tartaros.TartarosWorld.FEATURE_TYPES.register(eventBus);
         OlympusBlockEntities.BLOCK_ENTITIES.register(eventBus);
         OlympusItems.ITEMS.register(eventBus);
         OlympusCreativeModeTabs.CREATIVE_MODE_TABS.register(eventBus);

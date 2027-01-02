@@ -1,0 +1,25 @@
+{
+  "variants": {
+    "part=compact": {
+      "model": "olympus:block/time_vortex"
+    },
+    "part=vortex": {
+      "model": "olympus:block/time_vortex"
+    },
+    "part=obsidian": {
+      "model": "minecraft:block/obsidian"
+    },
+    "part=bricks": {
+      "model": "minecraft:block/polished_blackstone_bricks"
+    },
+    "part=cracked": {
+      "model": "minecraft:block/cracked_polished_blackstone_bricks"
+    },
+    "part=seal": {
+      "model": "minecraft:block/chiseled_polished_blackstone"
+    },
+    "part=ember": {
+      "model": "minecraft:block/magma_block"
+    }
+  }
+}

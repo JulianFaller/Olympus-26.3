@@ -1,0 +1,11 @@
+{
+  "type": "olympus:tartaros",
+  "generator": {
+    "type": "minecraft:noise",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "olympus:tartaros"
+    },
+    "settings": "olympus:tartaros"
+  }
+}

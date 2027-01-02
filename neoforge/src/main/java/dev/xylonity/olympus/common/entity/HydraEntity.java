@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.common.entity;
 
 import dev.xylonity.olympus.common.event.BossHealth;
+import dev.xylonity.olympus.common.event.BossScaling;
 
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -46,7 +47,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-public final class HydraEntity extends Monster implements GeoEntity {
+public final class HydraEntity extends Monster implements GeoEntity, BossScaling.ParticipantBoss {
     private static final OlympusConfig CONFIG = OlympusConfig.INSTANCE;
     private static final EntityDataAccessor<Integer> HEADS = SynchedEntityData.defineId(HydraEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> CAST = SynchedEntityData.defineId(HydraEntity.class, EntityDataSerializers.INT);
@@ -80,12 +81,12 @@ public final class HydraEntity extends Monster implements GeoEntity {
     }
 
     public float headHealth() {
-        return Math.max(1.0F, CONFIG.hydraHealth.get() / (float) INITIAL_HEADS);
+        return getMaxHealth() / peakHeads;
     }
 
     private void syncMaxHealth() {
         var maxHealth = getAttribute(Attributes.MAX_HEALTH);
-        if (maxHealth != null) maxHealth.setBaseValue(peakHeads * headHealth());
+        if (maxHealth != null) maxHealth.setBaseValue(peakHeads * Math.max(1.0F, CONFIG.hydraHealth.get() / (float) INITIAL_HEADS));
     }
 
     public static AttributeSupplier.Builder attributes() {

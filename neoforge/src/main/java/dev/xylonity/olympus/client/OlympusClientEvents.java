@@ -121,6 +121,12 @@ import top.theillusivec4.curios.api.client.ICurioRenderer;
 public final class OlympusClientEvents {
     @SubscribeEvent
     public static void registerHandPoses(RegisterClientExtensionsEvent event) {
+        for (var god : dev.xylonity.olympus.common.ascent.God.values()) {
+            for (int chapter = 6; chapter <= 9; chapter++) {
+                var armor = god.armor(chapter);
+                event.registerItem(new dev.xylonity.olympus.client.item.model.DivineArmorModel(armor), armor);
+            }
+        }
         event.registerItem(new ThunderboltHandPose(), OlympusItems.THUNDERBOLT.get());
     }
 
@@ -293,6 +299,9 @@ public final class OlympusClientEvents {
             @Override
             public <T extends Avatar & ClientAvatarEntity> void accept(final T avatar, final @NonNull AvatarRenderState renderState) {
                 if (avatar instanceof Player player) IcarusFlight.extract(player, renderState);
+                if (renderState.chestEquipment.getItem() instanceof dev.xylonity.olympus.common.ascent.DivineArmor) {
+                    renderState.showCape = false;
+                }
                 final boolean hadesInvisible = avatar.hasEffect(OlympusMobEffects.INVISIBILITY_OF_HADES)
                         || Boolean.TRUE.equals(avatar.getExistingDataOrNull(OlympusAttachments.HADES_INVISIBLE));
                 renderState.setRenderData(HadesInvisibilityRenderState.ACTIVE, hadesInvisible);
@@ -483,6 +492,7 @@ public final class OlympusClientEvents {
         ChestLocks.clear();
         AbilityCharge.clear();
         AscentHud.clearReadySound();
+        AscentScreen.clearPendingTab();
         flight.update(net.minecraft.world.entity.player.Input.EMPTY, false);
         prevBank = bank = flight.updateRoll(0, false);
         DamageNumbers.clear();

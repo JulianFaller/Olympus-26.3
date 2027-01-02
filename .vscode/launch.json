@@ -12,13 +12,13 @@
       "projectName": "neoforge",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/clientRunProgramArgs.txt"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\clientRunProgramArgs.txt"
       ],
       "vmArgs": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/clientRunVmArgs.txt",
-        "-Dfml.modFolders\u003dolympus%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/main"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\clientRunVmArgs.txt",
+        "-Dfml.modFolders\u003dolympus%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\main"
       ],
-      "cwd": "${workspaceFolder}/neoforge/runs/client",
+      "cwd": "${workspaceFolder}\\neoforge\\runs\\client",
       "env": {
         "XDG_SESSION_TYPE": "x11"
       },
@@ -36,13 +36,13 @@
       "projectName": "neoforge",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/clientTestRunProgramArgs.txt"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\clientTestRunProgramArgs.txt"
       ],
       "vmArgs": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/clientTestRunVmArgs.txt",
-        "-Dfml.modFolders\u003dolympus%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/main:olympus_tests%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/gameTest"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\clientTestRunVmArgs.txt",
+        "-Dfml.modFolders\u003dolympus%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\main;olympus_tests%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\gameTest"
       ],
-      "cwd": "${workspaceFolder}/neoforge/runs/client-test",
+      "cwd": "${workspaceFolder}\\neoforge\\runs\\client-test",
       "env": {},
       "console": "internalConsole",
       "shortenCommandLine": "none"
@@ -58,13 +58,13 @@
       "projectName": "neoforge",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/dataRunProgramArgs.txt"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\dataRunProgramArgs.txt"
       ],
       "vmArgs": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/dataRunVmArgs.txt",
-        "-Dfml.modFolders\u003dolympus%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/main"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\dataRunVmArgs.txt",
+        "-Dfml.modFolders\u003dolympus%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\main"
       ],
-      "cwd": "${workspaceFolder}/neoforge/runs/data",
+      "cwd": "${workspaceFolder}\\neoforge\\runs\\data",
       "env": {},
       "console": "internalConsole",
       "shortenCommandLine": "none"
@@ -80,13 +80,13 @@
       "projectName": "neoforge",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/gameTestServerRunProgramArgs.txt"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\gameTestServerRunProgramArgs.txt"
       ],
       "vmArgs": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/gameTestServerRunVmArgs.txt",
-        "-Dfml.modFolders\u003dolympus%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/main:olympus_tests%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/gameTest"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\gameTestServerRunVmArgs.txt",
+        "-Dfml.modFolders\u003dolympus%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\main;olympus_tests%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\gameTest"
       ],
-      "cwd": "${workspaceFolder}/neoforge/runs/gametest",
+      "cwd": "${workspaceFolder}\\neoforge\\runs\\gametest",
       "env": {},
       "console": "internalConsole",
       "shortenCommandLine": "none"
@@ -102,13 +102,13 @@
       "projectName": "neoforge",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/serverRunProgramArgs.txt"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\serverRunProgramArgs.txt"
       ],
       "vmArgs": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/serverRunVmArgs.txt",
-        "-Dfml.modFolders\u003dolympus%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/main"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\serverRunVmArgs.txt",
+        "-Dfml.modFolders\u003dolympus%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\main"
       ],
-      "cwd": "${workspaceFolder}/neoforge/runs/server",
+      "cwd": "${workspaceFolder}\\neoforge\\runs\\server",
       "env": {},
       "console": "internalConsole",
       "shortenCommandLine": "none"
@@ -124,13 +124,13 @@
       "projectName": "neoforge",
       "mainClass": "net.neoforged.devlaunch.Main",
       "args": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/serverSmokeRunProgramArgs.txt"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\serverSmokeRunProgramArgs.txt"
       ],
       "vmArgs": [
-        "@/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/build/moddev/serverSmokeRunVmArgs.txt",
-        "-Dfml.modFolders\u003dolympus%%/Users/julianfaller/Documents/GitHub/Olympus-26.3/neoforge/bin/main"
+        "@D:\\Github\\Olympus-26.3\\neoforge\\build\\moddev\\serverSmokeRunVmArgs.txt",
+        "-Dfml.modFolders\u003dolympus%%D:\\Github\\Olympus-26.3\\neoforge\\bin\\main"
       ],
-      "cwd": "${workspaceFolder}/neoforge/runs/server-smoke",
+      "cwd": "${workspaceFolder}\\neoforge\\runs\\server-smoke",
       "env": {},
       "console": "internalConsole",
       "shortenCommandLine": "none"

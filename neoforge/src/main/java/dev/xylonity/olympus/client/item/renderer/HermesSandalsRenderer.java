@@ -51,6 +51,16 @@ public final class HermesSandalsRenderer implements ICurioRenderer.HumanoidRende
     }
 
     @Override
+    public void renderModel(ItemStack stack, SlotContext slotContext, PoseStack poseStack,
+                            SubmitNodeCollector collector, int light, HumanoidRenderState state,
+                            RenderLayerParent<HumanoidRenderState, EntityModel<HumanoidRenderState>> parent,
+                            EntityRendererProvider.Context context, float yaw, float pitch) {
+        if (state.feetEquipment.getItem() instanceof dev.xylonity.olympus.common.ascent.DivineArmor) return;
+        ICurioRenderer.HumanoidRender.super.renderModel(stack, slotContext, poseStack, collector, light, state,
+                parent, context, yaw, pitch);
+    }
+
+    @Override
     public void renderFirstPersonHand(final ItemStack stack, final SlotContext slotContext, final HumanoidArm arm, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final AvatarRenderState avatarRenderState, final AbstractClientPlayer clientPlayer, final int packedLight) {
        ;;
     }

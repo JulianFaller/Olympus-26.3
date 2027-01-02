@@ -2,6 +2,7 @@ package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.ascent.Kronos;
+import dev.xylonity.olympus.common.tartaros.TartarosSentinel;
 import dev.xylonity.olympus.common.entity.CursedHopliteEntity;
 import dev.xylonity.olympus.common.entity.HopliteCaptainEntity;
 import dev.xylonity.olympus.common.entity.HydraEntity;
@@ -57,7 +58,23 @@ public final class OlympusEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<MedusaVenomEntity>> MEDUSA_VENOM = ENTITIES.registerEntityType(
             "medusa_venom", MedusaVenomEntity::new, MobCategory.MISC, builder -> builder.sized(0.35F, 0.35F).noSave().noLootTable().clientTrackingRange(8).updateInterval(1));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<TartarosSentinel>> CHAIN_KEEPER = ENTITIES.registerEntityType(
+            "chain_keeper", (type, level) -> new TartarosSentinel(type, level, TartarosSentinel.Region.CHAINS),
+            MobCategory.MONSTER, builder -> builder.sized(0.65F, 1.95F).eyeHeight(1.7F).noLootTable().notInPeaceful());
+    public static final DeferredHolder<EntityType<?>, EntityType<TartarosSentinel>> WRECK_DIVER = ENTITIES.registerEntityType(
+            "wreck_diver", (type, level) -> new TartarosSentinel(type, level, TartarosSentinel.Region.SEA),
+            MobCategory.MONSTER, builder -> builder.sized(0.65F, 1.95F).eyeHeight(1.7F).noLootTable().notInPeaceful());
+    public static final DeferredHolder<EntityType<?>, EntityType<TartarosSentinel>> PRISON_SHADE = ENTITIES.registerEntityType(
+            "prison_shade", (type, level) -> new TartarosSentinel(type, level, TartarosSentinel.Region.ABYSS),
+            MobCategory.MONSTER, builder -> builder.sized(0.65F, 1.95F).eyeHeight(1.7F).noLootTable().notInPeaceful());
+    public static final DeferredHolder<EntityType<?>, EntityType<TartarosSentinel>> ASH_HOPLITE = ENTITIES.registerEntityType(
+            "ash_hoplite", (type, level) -> new TartarosSentinel(type, level, TartarosSentinel.Region.BATTLEFIELD),
+            MobCategory.MONSTER, builder -> builder.sized(0.65F, 1.95F).eyeHeight(1.7F).noLootTable().notInPeaceful());
     public static void registerAttributes(EntityAttributeCreationEvent event) {
+        event.put(CHAIN_KEEPER.get(), TartarosSentinel.attributes().build());
+        event.put(WRECK_DIVER.get(), TartarosSentinel.attributes().build());
+        event.put(PRISON_SHADE.get(), TartarosSentinel.attributes().build());
+        event.put(ASH_HOPLITE.get(), TartarosSentinel.attributes().build());
         event.put(CURSED_HOPLITE.get(), CursedHopliteEntity.attributes().build());
         event.put(HOPLITE_CAPTAIN.get(), HopliteCaptainEntity.attributes().build());
         event.put(HYDRA.get(), HydraEntity.attributes().build());

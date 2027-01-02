@@ -97,6 +97,7 @@ public final class Powers {
         var stack = event.getItemStack();
         if (!stack.is(OlympusItems.EAGLE_EYE_OF_ZEUS.get())) return;
         if (!Relics.allowed(player, stack) || player.getCooldowns().isOnCooldown(stack)) return;
+        ZeusTrial.scan(player);
         int marked = 0;
         for (var target : enemies(player, CONFIG.eagleEyeRadius.get(), false)) {
             target.addEffect(new MobEffectInstance(MobEffects.GLOWING, EAGLE_EYE_TICKS));
@@ -111,7 +112,7 @@ public final class Powers {
     public static int cast(ServerPlayer player, God god, boolean ultimate) {
         var data = Pantheon.of(player);
         var seat = data.seat(god);
-        if (Pantheon.step(seat) < (ultimate ? 15 : 3)) {
+        if (Pantheon.step(seat) < (ultimate ? God.ASCENT : 3)) {
             player.sendSystemMessage(Component.translatable("ascent.unearned"), true);
             return 0;
         }
@@ -242,7 +243,7 @@ public final class Powers {
             long elapsed = now - seat.getLongOr("stormStart", now);
             if (elapsed > 0 && elapsed % 10 == 0) stormPulse(player, elapsed);
         }
-        if (Pantheon.step(seat) == 15 && !seat.getBooleanOr("hidden", false) && player.tickCount % 10 == 0) {
+        if (Pantheon.ascended(seat) && !seat.getBooleanOr("hidden", false) && player.tickCount % 10 == 0) {
             var particle = switch (god) {
                 case ZEUS -> ParticleTypes.ELECTRIC_SPARK;
                 case POSEIDON -> ParticleTypes.FALLING_WATER;

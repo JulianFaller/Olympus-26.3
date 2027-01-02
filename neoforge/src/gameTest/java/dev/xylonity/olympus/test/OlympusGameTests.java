@@ -40,6 +40,11 @@ import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.common.event.ArtifactSets;
 import dev.xylonity.olympus.common.item.ability.BidentMinionAbility;
 import dev.xylonity.olympus.registry.*;
+import dev.xylonity.olympus.common.ascent.ZeusTrial;
+import dev.xylonity.olympus.common.ascent.ChapterRewards;
+import dev.xylonity.olympus.common.tartaros.TartarosCycle;
+import dev.xylonity.olympus.common.tartaros.PortalTravel;
+import dev.xylonity.olympus.common.tartaros.TartarosWorld;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -112,6 +117,8 @@ public final class OlympusGameTests {
     private static final Map<String, Consumer<GameTestHelper>> TESTS = new LinkedHashMap<>();
 
     static {
+        add("divine_armor", OlympusGameTests::divineArmor);
+        add("armor_respawn", OlympusGameTests::armorRespawn);
         add("registered_content", OlympusGameTests::registeredContent);
         add("labyrinth", OlympusGameTests::labyrinth);
         add("gorgon_temple", OlympusGameTests::temple);
@@ -124,6 +131,12 @@ public final class OlympusGameTests {
         add("kronos_combat", OlympusGameTests::kronosCombat);
         add("kronos_prison", OlympusGameTests::kronosPrison);
         add("kronos_divine", OlympusGameTests::kronosDivine);
+        add("thirteenth_hour", OlympusGameTests::thirteenthHour);
+        add("tartaros_gate", OlympusGameTests::tartarosGate);
+        add("after_hours_boss", BossTests::run);
+        add("zeus_chains", OlympusGameTests::zeusChains);
+        add("after_hours_rewards", OlympusGameTests::afterHoursRewards);
+        add("after_hours_progress", OlympusGameTests::afterHoursProgress);
         add("ascent", OlympusGameTests::ascent);
         add("aegis", OlympusGameTests::aegis);
         add("phalanx", OlympusGameTests::phalanx);
@@ -423,6 +436,9 @@ public final class OlympusGameTests {
             for (var p : BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(1, 1, 1))) {
                 level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
             }
+            var preview = dev.xylonity.olympus.common.event.DivineExcavation.previewTargets(level, miner, center, face);
+            check(h, preview.size() == 8 && preview.stream().allMatch(p -> !p.equals(center) && p.get(face.getAxis()) == center.get(face.getAxis())),
+                    "Preview highlights the eight surrounding blocks on " + face);
             int damage = pick.getDamageValue();
             miner.gameMode.handleBlockBreakAction(center, net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
                     face, level.getMaxY(), 0);
@@ -434,6 +450,8 @@ public final class OlympusGameTests {
         }
         level.setBlockAndUpdate(center, Blocks.STONE.defaultBlockState());
         miner.setShiftKeyDown(true);
+        check(h, dev.xylonity.olympus.common.event.DivineExcavation.previewTargets(level, miner, center, Direction.UP).isEmpty(),
+                "Sneaking hides area mining preview");
         miner.gameMode.handleBlockBreakAction(center, net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
                 Direction.UP, level.getMaxY(), 0);
         miner.gameMode.destroyBlock(center);
@@ -443,6 +461,14 @@ public final class OlympusGameTests {
         level.setBlockAndUpdate(center.north(), Blocks.CHEST.defaultBlockState());
         level.setBlockAndUpdate(center.west(), Blocks.BEDROCK.defaultBlockState());
         level.setBlockAndUpdate(center.south(), Blocks.DIRT.defaultBlockState());
+        var filtered = dev.xylonity.olympus.common.event.DivineExcavation.previewTargets(level, miner, center, Direction.UP);
+        check(h, !filtered.contains(center.north()) && !filtered.contains(center.west())
+                && !filtered.contains(center.south()) && filtered.contains(center.east()),
+                "Preview excludes containers, unbreakable blocks and non-pickaxe blocks");
+        miner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        check(h, dev.xylonity.olympus.common.event.DivineExcavation.previewTargets(level, miner, center, Direction.UP).isEmpty(),
+                "Unenchanted pickaxe shows no area mining preview");
+        miner.setItemInHand(InteractionHand.MAIN_HAND, pick);
         miner.gameMode.handleBlockBreakAction(center, net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
                 Direction.UP, level.getMaxY(), 0);
         miner.gameMode.destroyBlock(center);
@@ -1010,8 +1036,8 @@ public final class OlympusGameTests {
     }
 
     private static void registeredContent(GameTestHelper h) {
-        near(h, OlympusItems.ITEMS.getEntries().size(), 54, "Item count");
-        near(h, OlympusEntities.ENTITIES.getEntries().size(), 19, "Entity count");
+        near(h, OlympusItems.ITEMS.getEntries().size(), 75, "Item count");
+        near(h, OlympusEntities.ENTITIES.getEntries().size(), 23, "Entity count");
         OlympusItems.ITEMS.getEntries().forEach(entry -> check(h, !entry.get().getDefaultInstance().isEmpty(), "Empty item " + entry.getId()));
         OlympusBlocks.BLOCKS.getEntries().forEach(entry -> check(h, entry.get().defaultBlockState().getBlock() == entry.get(), "Block state " + entry.getId()));
         h.succeed();
@@ -2315,6 +2341,7 @@ public final class OlympusGameTests {
 
     private static void fourThrones(GameTestHelper h) {
         var data = Pantheon.get(h.getLevel().getServer());
+        var originalState = data.afterHours().copy();
         var players = new java.util.ArrayList<ServerPlayer>();
         try {
             for (var god : God.values()) {
@@ -2354,34 +2381,41 @@ public final class OlympusGameTests {
             var restored = codec.parse(ops, saved).getOrThrow();
             check(h, restored.god(caller.getUUID()) == God.ZEUS && Pantheon.step(restored.seat(God.ARES)) == 15,
                     "Roster or progress lost on save");
-            for (int size = 1; size <= 4; size++) {
-                for (int i = 1; i < 4; i++) players.get(i).setGameMode(i < size ? GameType.SURVIVAL : GameType.SPECTATOR);
-                if (size < 4) {
-                    check(h, Kronos.summon(caller, false) == 0, "Missing warning for " + size);
-                    check(h, !data.finale().contains("active"), "Boss spawned before confirmation");
-                }
-                check(h, Kronos.summon(caller, size < 4) == 1, "Cannot summon in group of " + size);
+            players.add(player(h)); // A fifth player without a seat can participate.
+            for (int size = 1; size <= 5; size++) {
+                for (int i = 1; i < players.size(); i++) players.get(i).setGameMode(i < size ? GameType.SURVIVAL : GameType.SPECTATOR);
+                BossTests.invite(h, players, size);
                 check(h, Kronos.summon(caller, true) == 0, "Second Kronos summoned");
                 var bosses = h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10));
                 check(h, bosses.size() == 1, "Kronos count");
                 var boss = bosses.getFirst();
-                if (size == 4) boss.hurtServer(h.getLevel(), boss.damageSources().genericKill(), 10000);
+                if (size == 5) boss.hurtServer(h.getLevel(), boss.damageSources().genericKill(), 10000);
                 boss.discard();
             }
+            BossTests.strike(h);
             long now = h.getLevel().getOverworldClockTime();
             check(h, data.finale().getLongOr("nextSummon", 0) == now + 168000, "Seven days after victory");
             check(h, Kronos.summon(caller, false) == 0, "Cooldown ignored");
             data.finale().putLong("nextSummon", now + 1);
             check(h, Kronos.remainingDays(h.getLevel()) == 1 && Kronos.summon(caller, false) == 0, "Last cooldown tick");
             data.finale().putLong("nextSummon", now);
-            check(h, Kronos.summon(caller, false) == 1, "Rematch on day seven");
+            BossTests.invite(h, players.subList(0, 1), 1);
             h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10)).forEach(Kronos::discard);
             data.release(God.ZEUS);
             data.finale().putLong("nextSummon", now + 168000);
             check(h, adminCommand(caller, "kronos summon") == 1, "Admin bypasses cooldown and ascension");
             check(h, adminCommand(caller, "kronos summon") == 0, "Admin cannot duplicate Kronos");
-            h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10)).forEach(Kronos::discard);
+            var portal = data.afterHours().getCompoundOrEmpty("portal").copy();
+            for (var boss : h.getLevel().getEntitiesOfClass(Kronos.class, caller.getBoundingBox().inflate(10))) {
+                boss.hurtServer(h.getLevel(), boss.damageSources().genericKill(), 10000);
+                boss.discard();
+            }
+            check(h, !data.afterHours().contains("victory") && !data.finale().contains("active")
+                    && portal.equals(data.afterHours().getCompoundOrEmpty("portal")), "Admin kill leaves portal intact");
         } finally {
+            PortalTravel.started(h.getLevel());
+            for (var key : List.copyOf(data.afterHours().keySet())) data.afterHours().remove(key);
+            data.afterHours().merge(originalState);
             data.finale().remove("nextSummon");
             for (var god : God.values()) data.release(god);
         }
@@ -2410,7 +2444,13 @@ public final class OlympusGameTests {
         // Keep other tests' players outside the enlarged encounter radius.
         var start = captive.position().add(0, 60, 0);
         var config = OlympusConfig.INSTANCE;
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            if (attempt > 2) {
+                ally.discard();
+                ally = player(h);
+                captive.setHealth(20);
+                captive.setInvulnerableTime(0);
+            }
             captive.setPos(start);
             captive.setOnGround(true);
             ally.setPos(start.add(2, 0, 0));
@@ -2430,6 +2470,10 @@ public final class OlympusGameTests {
                 ally.setGameMode(GameType.SPECTATOR);
                 boss.tick();
                 ally.setGameMode(GameType.SURVIVAL);
+            } else if (attempt > 2) {
+                if (attempt == 3) ally.setHealth(0);
+                else ally.discard();
+                boss.tick();
             } else {
                 for (int i = 1; i < config.kronosPrisonSeconds.get() * 20; i++) boss.tick();
             }
@@ -2565,6 +2609,446 @@ public final class OlympusGameTests {
         h.succeed();
     }
 
+    private static void thirteenthHour(GameTestHelper h) {
+        var tag = new net.minecraft.nbt.CompoundTag();
+        var data = new Pantheon(tag);
+        long first = TartarosCycle.epoch(data, 45000);
+        long epoch = TartarosCycle.epoch(new Pantheon(tag.copy()), 55000);
+        check(h, epoch == first && first == 45000, "Bridge clock survives a restart during reassembly");
+        int[] times = {0, 9599, 9600, 10199, 10200, 11799, 11800, 11999, 12000};
+        var expected = List.of("COLLAPSE", "COLLAPSE", "RISING", "RISING", "OPEN", "OPEN", "WARNING", "WARNING", "COLLAPSE");
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(1, 2, 1));
+        var chest = pos.above();
+        level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+        var inventory = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(chest);
+        inventory.setItem(0, new ItemStack(net.minecraft.world.item.Items.GOLD_INGOT, 3));
+        for (int i = 0; i < times.length; i++) {
+            var effect = TartarosCycle.phaseAt(epoch, epoch + times[i], 12000, 200);
+            check(h, effect.phase().name().equals(expected.get(i)), "Bridge phase at " + times[i]);
+            roundTrip(h, dev.xylonity.olympus.network.payload.TimeEffectPayload.CODEC, effect);
+            TartarosCycle.apply(level, pos, effect.phase());
+            TartarosCycle.apply(level, chest, effect.phase());
+            boolean solid = !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+            check(h, solid == (times[i] >= 10200 && times[i] < 12000), "Collision follows bridge at " + times[i]);
+            check(h, inventory == level.getBlockEntity(chest) && inventory.getItem(0).getCount() == 3,
+                    "No player storage reset during phase change");
+        }
+        check(h, TartarosCycle.phaseAt(epoch, epoch + 5970, 6000, 30).phase() == TartarosCycle.Phase.WARNING,
+                "Custom cycle and warning length");
+        h.succeed();
+    }
+
+    private static void tartarosGate(GameTestHelper h) {
+        var level = h.getLevel();
+        var server = level.getServer();
+        var depths = server.getLevel(TartarosWorld.KEY);
+        check(h, depths != null, "Tartaros dimension missing");
+        TartarosWorld.ensureArrival(depths);
+        check(h, PortalTravel.ARRIVAL.equals(PortalTravel.find(depths, PortalTravel.ARRIVAL, false)), "Unsafe arrival");
+        for (var point : List.of(new BlockPos(64, 14, 26), new BlockPos(0, 95, -48), new BlockPos(0, 95, -67), new BlockPos(192, 95, 0),
+                new BlockPos(-192, 95, 0), new BlockPos(0, 95, 192), new BlockPos(0, 95, -192))) {
+            check(h, !depths.getBlockState(point).isAir(), "Disconnected path at " + point);
+        }
+        var state = Pantheon.get(server).afterHours();
+        var before = state.copy();
+        // FakePlayerNetHandler drops the position packet. Apply its absolute destination
+        // after the real dimension transfer so the test can also verify safe coordinates.
+        java.util.function.Supplier<FakePlayer> createTraveler = () -> preparePlayer(h, new FakePlayer(level, new GameProfile(UUID.randomUUID(), "Traveler")) {
+            @Override
+            public boolean teleportTo(net.minecraft.server.level.ServerLevel destination, double x, double y, double z,
+                    java.util.Set<net.minecraft.world.entity.Relative> relatives, float yaw, float pitch, boolean reset) {
+                if (!super.teleportTo(destination, x, y, z, relatives, yaw, pitch, reset)) return false;
+                setPos(x, y, z);
+                return true;
+            }
+        });
+        var traveler = createTraveler.get();
+        var visitor = createTraveler.get();
+        try {
+            state.remove("portal");
+            var first = h.absolutePos(new BlockPos(5, 3, 5));
+            for (var floor : BlockPos.betweenClosed(first.offset(-3, -1, -3), first.offset(12, -1, 3))) {
+                level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+            }
+            level.setBlockAndUpdate(first, Blocks.CHEST.defaultBlockState());
+            PortalTravel.won(level, first);
+            var active = BlockPos.of(state.getCompoundOrEmpty("portal").getLongOr("pos", 0));
+            check(h, !active.equals(first) && level.getBlockState(first).is(Blocks.CHEST)
+                    && level.getBlockState(active).is(OlympusBlocks.TIME_GATE.get()), "Blocked center not preserved");
+            // Recreate the generated arch and narrow return gate of existing alpha worlds.
+            for (int x = -2; x <= 2; x++) {
+                boolean pillar = Math.abs(x) == 2;
+                depths.setBlockAndUpdate(PortalTravel.EXIT.offset(x, 4, 0), pillar
+                        ? Blocks.OCHRE_FROGLIGHT.defaultBlockState() : OlympusBlocks.BRONZE_PLATE.get().defaultBlockState());
+                if (pillar) {
+                    for (int y = 0; y < 4; y++) depths.setBlockAndUpdate(PortalTravel.EXIT.offset(x, y, 0),
+                            OlympusBlocks.PRISON_STONE.get().defaultBlockState());
+                }
+            }
+            for (int y = 0; y < 3; y++) depths.setBlockAndUpdate(PortalTravel.EXIT.above(y),
+                    OlympusBlocks.TIME_GATE.get().defaultBlockState());
+            traveler.setPos(Vec3.atBottomCenterOf(active));
+            check(h, PortalTravel.travel(traveler) && traveler.level() == depths, "Failed outbound trip");
+            check(h, depths.getBlockState(PortalTravel.EXIT.above(10)).is(OlympusBlocks.TIME_GATE.get())
+                    && depths.getBlockState(PortalTravel.EXIT.east(2)).is(OlympusBlocks.TIME_GATE.get()),
+                    "Legacy return arch did not upgrade");
+            visitor.setPos(Vec3.atBottomCenterOf(active));
+            check(h, PortalTravel.travel(visitor) && visitor.level() == depths, "Simultaneous trip without a seat");
+            visitor.setPos(Vec3.atBottomCenterOf(PortalTravel.EXIT.east(2).above(8)));
+            traveler.setPos(Vec3.atBottomCenterOf(PortalTravel.EXIT));
+            check(h, !PortalTravel.travel(traveler), "Gate cooldown bypassed");
+            PortalTravel.started(level);
+            check(h, !state.contains("portal") && level.getBlockState(active).isAir(), "Old gate remained");
+            visitor.setPortalCooldown(0);
+            check(h, PortalTravel.travel(visitor) && visitor.level() == server.overworld(), "Return while gate closed");
+            PortalTravel.aborted(level);
+            check(h, level.getBlockState(active).is(OlympusBlocks.TIME_GATE.get()), "Abort lost old gate");
+            PortalTravel.started(level);
+            var next = first.east(7);
+            for (var cell : BlockPos.betweenClosed(next.offset(-5, 0, -1), next.offset(5, 11, 1))) {
+                level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+            }
+            PortalTravel.won(level, next);
+            var savedGate = state.getCompoundOrEmpty("portal").copy();
+            PortalTravel.started(level);
+            savedGate.remove("rift");
+            savedGate.putBoolean("large", false);
+            state.put("portal", savedGate);
+            for (int x = -5; x <= 5; x++) level.setBlockAndUpdate(next.east(x), Blocks.SHORT_GRASS.defaultBlockState());
+            for (int y = 0; y < 3; y++) level.setBlockAndUpdate(next.above(y), OlympusBlocks.TIME_GATE.get().defaultBlockState());
+            PortalTravel.maintain(server);
+            check(h, state.getCompoundOrEmpty("portal").getBooleanOr("large", false)
+                    && level.getBlockState(next.east(4)).isCollisionShapeFullBlock(level, next.east(4)),
+                    "Gate missing solid pillars");
+            visitor.setPortalCooldown(0);
+            visitor.setPos(Vec3.atBottomCenterOf(next.east(2).above(8)));
+            check(h, PortalTravel.travel(visitor) && visitor.level() == depths, "Upper edge of vortex inactive");
+            check(h, level.getBlockState(active).isAir() && level.getBlockState(next).is(OlympusBlocks.TIME_GATE.get()),
+                    "Relocation left duplicate gates");
+            traveler.setPortalCooldown(0);
+            check(h, PortalTravel.travel(traveler), "Gate rejected return trip");
+            check(h, traveler.level() == level, "Return dimension");
+            check(h, next.closerToCenterThan(traveler.position(), 3), "Return location " + traveler.position());
+            level.setBlockAndUpdate(next.east(4), Blocks.CHEST.defaultBlockState());
+            PortalTravel.started(level);
+            check(h, level.getBlockState(next.east(4)).is(Blocks.CHEST) && level.getBlockState(next.above(10)).isAir(),
+                    "Gate cleanup damaged replacement or left crown");
+        } finally {
+            visitor.discard();
+            traveler.discard();
+            for (var key : List.copyOf(state.keySet())) state.remove(key);
+            state.merge(before);
+        }
+        h.succeed();
+    }
+
+    private static void zeusChains(GameTestHelper h) {
+        var world = h.getLevel().getServer().getLevel(TartarosWorld.KEY);
+        var owner = new FakePlayer(world, new GameProfile(UUID.randomUUID(), "Storm"));
+        var helper = new FakePlayer(world, new GameProfile(UUID.randomUUID(), "Friend"));
+        var data = Pantheon.of(owner);
+        boolean won = data.defeated();
+        try {
+            check(h, data.claim(God.ZEUS, owner.getUUID(), "Storm"), "Seat occupied");
+            var seat = data.seat(God.ZEUS);
+            seat.putInt("step", 15);
+            data.afterHours().putBoolean("kronosDefeated", true);
+            var outside = new FakePlayer(h.getLevel(), owner.getGameProfile());
+            outside.setPos(0.5, 96, -184);
+            ZeusTrial.scan(outside);
+            ZeusTrial.hit(outside, ZeusTrial.A);
+            check(h, !seat.contains("stormUntil") && Pantheon.step(seat) == 15, "Overworld scan");
+            outside.discard();
+            var anchor = ZeusTrial.anchor(world);
+            owner.setPos(Vec3.atCenterOf(anchor).add(0, 0, 1));
+            helper.setPos(owner.position());
+            owner.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+            ZeusTrial.scan(owner);
+            check(h, !seat.contains("stormUntil"), "Spectator activated anchor");
+            owner.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            ZeusTrial.hit(owner, ZeusTrial.A);
+            ZeusTrial.touch(owner, anchor);
+            check(h, Pantheon.step(seat) == 15, "Skipped Eagle Eye");
+            ZeusTrial.scan(owner);
+            seat.putLong("stormUntil", world.getGameTime() - 1);
+            ZeusTrial.touch(owner, anchor);
+            check(h, Pantheon.step(seat) == 15, "Expired Eagle Eye counted");
+            ZeusTrial.scan(owner);
+            ZeusTrial.touch(owner, ZeusTrial.ANCHORS.stream().filter(p -> !p.equals(anchor)).findFirst().orElseThrow());
+            check(h, Pantheon.step(seat) == 15, "Uncharged anchor");
+            ZeusTrial.touch(owner, anchor);
+            check(h, Pantheon.step(seat) == 16, "Anchor ignored");
+            var reconnected = new FakePlayer(world, owner.getGameProfile());
+            reconnected.setPos(owner.position());
+            ZeusTrial.hit(reconnected, ZeusTrial.A);
+            check(h, seat.getIntOr("progress", 0) == 1, "New session lost anchor");
+            ZeusTrial.hit(reconnected, ZeusTrial.C);
+            reconnected.discard();
+            ZeusTrial.hit(helper, ZeusTrial.A);
+            check(h, seat.getIntOr("progress", 0) == 0, "Helper stole progress");
+            ZeusTrial.hit(owner, ZeusTrial.A);
+            ZeusTrial.hit(owner, ZeusTrial.C);
+            check(h, Pantheon.step(seat) == 16 && seat.getIntOr("progress", 0) == 0, "Wrong sequence");
+            owner.setPos(0.5, 96, -186.5);
+            Relics.issue(owner, God.ZEUS, 2);
+            var thunderbolt = owner.getInventory().getNonEquipmentItems().stream()
+                    .filter(item -> item.is(OlympusItems.THUNDERBOLT.get())).findFirst().orElseThrow();
+            java.util.function.Consumer<BlockPos> shoot = target -> {
+                var shot = new dev.xylonity.olympus.common.entity.projectile.ThunderboltEntity(world, owner, thunderbolt.copy());
+                var aim = Vec3.atCenterOf(target).subtract(shot.position());
+                shot.setDeltaMovement(aim.add(0, aim.lengthSqr() * 0.0026, 0).normalize().scale(2.5));
+                for (int tick = 0; tick < 15 && !shot.isRemoved(); tick++) shot.tick();
+                check(h, shot.isRemoved(), "Missed " + target);
+            };
+            shoot.accept(ZeusTrial.A);
+            var codec = Pantheon.TYPE.codecFactory().create(world);
+            var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+            var saved = codec.parse(ops, codec.encodeStart(ops, data).getOrThrow()).getOrThrow();
+            check(h, saved.seat(God.ZEUS).getIntOr("progress", 0) == 1, "Reload lost A");
+            shoot.accept(ZeusTrial.B);
+            shoot.accept(ZeusTrial.C);
+            check(h, Pantheon.step(seat) == 17, "C did not charge tower");
+            seat.putLong("stormUntil", world.getGameTime() - 1);
+            ZeusTrial.hit(owner, ZeusTrial.TIP);
+            check(h, !seat.contains("stormArrival"), "Expired charge");
+            ZeusTrial.hit(owner, ZeusTrial.C);
+            shoot.accept(ZeusTrial.TIP);
+            check(h, seat.contains("stormArrival") && Pantheon.step(seat) == 17, "Instant completion");
+            var inv = owner.getInventory();
+            for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.STONE, 64));
+            seat.putLong("stormArrival", world.getGameTime());
+            ZeusTrial.tick(owner, seat);
+            check(h, Pantheon.step(seat) == 18 && seat.contains("pending6"), "No pending boots");
+            var pending = codec.parse(ops, codec.encodeStart(ops, data).getOrThrow()).getOrThrow();
+            check(h, pending.seat(God.ZEUS).getStringOr("pending6", "").equals(seat.getStringOr("assignment", "") + "/6"),
+                    "Pending reward lost its owner on save");
+            inv.setItem(1, ItemStack.EMPTY);
+            ChapterRewards.deliver(owner);
+            inv.setItem(2, ItemStack.EMPTY);
+            ZeusTrial.hit(owner, ZeusTrial.TIP);
+            ChapterRewards.deliver(owner);
+            check(h, inv.getItem(1).is(OlympusItems.ZEUS_BOOTS.get()) && inv.getItem(2).isEmpty()
+                    && seat.getBooleanOr("issued6", false), "Boot delivery");
+            var boots = inv.getItem(1);
+            check(h, boots.getMaxDamage() == 505, "Incorrect durability");
+            owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, boots);
+            inv.setItem(1, ItemStack.EMPTY);
+            helper.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, boots.copy());
+            dev.xylonity.olympus.common.ascent.DivineArmor.update(owner);
+            dev.xylonity.olympus.common.ascent.DivineArmor.update(helper);
+            check(h, owner.getArmorValue() == 3 && helper.getArmorValue() == 0, "Owner-only armor");
+            owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, ItemStack.EMPTY);
+            dev.xylonity.olympus.common.ascent.DivineArmor.update(owner);
+            check(h, owner.getArmorValue() == 0, "Armor lingered after removal");
+            owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.LODESTONE));
+            check(h, adminCommand(owner, "recall 5") == 1, "Boot recall failed");
+            owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, boots);
+            dev.xylonity.olympus.common.ascent.DivineArmor.update(owner);
+            check(h, owner.getArmorValue() == 0, "Recalled seal still grants armor");
+        } finally {
+            data.afterHours().putBoolean("kronosDefeated", won);
+            data.release(God.ZEUS);
+            owner.discard();
+            helper.discard();
+        }
+        h.succeed();
+    }
+
+    private static void armorRespawn(GameTestHelper h) {
+        var owner = player(h);
+        var other = player(h);
+        var data = Pantheon.of(owner);
+        check(h, data.claim(God.ZEUS, owner.getUUID(), "Armorer"), "Armor respawn seat");
+        try {
+            var seat = data.seat(God.ZEUS);
+            seat.putInt("step", 18);
+            seat.putString("pending6", seat.getStringOr("assignment", "") + "/6");
+            dev.xylonity.olympus.common.ascent.ChapterRewards.deliver(owner);
+            var boots = owner.getInventory().getItem(0);
+            check(h, boots.is(God.ZEUS.armor(6)), "Missing sealed boots");
+            owner.getInventory().setItem(0, ItemStack.EMPTY);
+            owner.setItemSlot(God.ZEUS.armor(6).type.getSlot(), boots);
+            for (int i = 7; i <= 9; i++) {
+                var armor = God.ARES.armor(i);
+                owner.setItemSlot(armor.type.getSlot(), new ItemStack(armor));
+            }
+            owner.doTick();
+            var chest = God.ARES.armor(8);
+            var equipped = owner.getItemBySlot(chest.type.getSlot()).copy();
+            check(h, chest.belongsTo(owner, equipped) && !chest.belongsTo(other, equipped)
+                    && !God.ZEUS.armor(6).belongsTo(other, boots), "Armor ownership");
+            other.setItemSlot(chest.type.getSlot(), equipped.copy());
+            other.doTick();
+            check(h, other.getArmorValue() == 0, "Borrowed armor granted protection");
+            owner.getInventory().add(new ItemStack(God.HADES.armor(8)));
+            owner.getInventory().add(new ItemStack(Items.STONE));
+            var source = owner.damageSources().generic();
+            OlympusServerEvents.rememberWornArmor(new net.neoforged.neoforge.event.entity.living.LivingDeathEvent(owner, source));
+            owner.captureDrops(new java.util.ArrayList<>());
+            owner.getInventory().dropAll();
+            var drops = owner.captureDrops(null);
+            OlympusServerEvents.onPlayerDrops(new net.neoforged.neoforge.event.entity.living.LivingDropsEvent(owner, source, drops, false));
+            check(h, drops.size() == 1 && drops.iterator().next().getItem().is(Items.STONE), "Incorrect armor death drops");
+            var revived = new FakePlayer(h.getLevel(), owner.getGameProfile());
+            var clone = new net.neoforged.neoforge.event.entity.player.PlayerEvent.Clone(revived, owner, true);
+            OlympusServerEvents.onPlayerClone(clone);
+            OlympusServerEvents.onPlayerClone(clone);
+            revived.doTick();
+            check(h, revived.getArmorValue() == 20 && ItemStack.matches(equipped, revived.getItemBySlot(chest.type.getSlot()))
+                    && ItemStack.matches(boots, revived.getItemBySlot(God.ZEUS.armor(6).type.getSlot())), "Equipped armor after death");
+            check(h, revived.getInventory().getItem(0).is(God.HADES.armor(8))
+                    && revived.getInventory().getFreeSlot() == 1, "Spare armor or duplicate on respawn");
+        } finally {
+            data.release(God.ZEUS);
+            owner.discard();
+            other.discard();
+        }
+        h.succeed();
+    }
+
+    private static void divineArmor(GameTestHelper h) {
+        var owner = player(h);
+        var data = Pantheon.of(owner);
+        var inv = owner.getInventory();
+        var unique = new java.util.HashSet<net.minecraft.world.item.Item>();
+        for (var god : God.values()) {
+            inv.clearContent();
+            for (int chapter = 6; chapter <= 9; chapter++) {
+                var piece = god.armor(chapter);
+                owner.setItemSlot(piece.type.getSlot(), new ItemStack(piece));
+                owner.doTick();
+                check(h, owner.getArmorValue() == switch (chapter) {
+                    case 6 -> 3;
+                    case 7 -> 9;
+                    case 8 -> 17;
+                    default -> 20;
+                }, "Unsealed armor " + piece);
+            }
+            near(h, owner.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS), 14, "Unsealed toughness");
+            near(h, owner.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE), .4, "Unsealed knockback");
+            inv.clearContent();
+            owner.doTick();
+            check(h, owner.getArmorValue() == 0, "Unsealed armor lingered");
+            check(h, data.claim(god, owner.getUUID(), "Armorer"), "Armor seat " + god);
+            try {
+                var seat = data.seat(god);
+                inv.clearContent();
+                while (inv.getFreeSlot() >= 0) inv.setItem(inv.getFreeSlot(), new ItemStack(Items.STONE, 64));
+                for (int chapter = 6; chapter <= 9; chapter++) {
+                    seat.putInt("step", 3 * chapter);
+                    var piece = god.armor(chapter);
+                    var testStack = new ItemStack(piece);
+                    testStack.hurtAndBreak(5000, owner, piece.type.getSlot());
+                    check(h, testStack.is(net.minecraft.tags.TagKey.create(Registries.ITEM, Olympus.of("keep_on_death")))
+                            && !testStack.isDamageableItem() && testStack.has(DataComponents.UNBREAKABLE)
+                            && testStack.getDamageValue() == 0, "Death protection and durability " + piece);
+                    check(h, unique.add(piece) && piece.god.equals(god.id()), "Unique armor " + piece);
+                    var id = seat.getStringOr("assignment", "") + "/" + chapter;
+                    seat.putString("pending" + chapter, id);
+                    dev.xylonity.olympus.common.ascent.ChapterRewards.deliver(owner);
+                    check(h, seat.contains("pending" + chapter), "Lost pending armor");
+                    inv.setItem(1, ItemStack.EMPTY);
+                    dev.xylonity.olympus.common.ascent.ChapterRewards.deliver(owner);
+                    var stack = inv.getItem(1);
+                    check(h, stack.is(piece) && stack.getMaxDamage() == Math.round(piece.type.getDurability(37) * 1.05F)
+                            && seat.getBooleanOr("issued" + chapter, false), "Wrong armor delivery " + piece);
+                    inv.setItem(1, ItemStack.EMPTY);
+                    owner.setItemSlot(piece.type.getSlot(), stack);
+                    seat.putString("pending" + chapter, id);
+                    dev.xylonity.olympus.common.ascent.ChapterRewards.deliver(owner);
+                    check(h, inv.getItem(1).isEmpty(), "Duplicate armor delivery");
+                    inv.setItem(1, new ItemStack(Items.STONE, 64));
+                }
+                dev.xylonity.olympus.common.ascent.DivineArmor.update(owner);
+                check(h, owner.getArmorValue() == 20, "Full defense " + god);
+                near(h, owner.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS), 14, "Toughness");
+                near(h, owner.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE), .4, "Knockback resistance");
+            } finally {
+                data.release(god);
+            }
+            dev.xylonity.olympus.common.ascent.DivineArmor.update(owner);
+            check(h, owner.getArmorValue() == 0, "Released set still active");
+        }
+        owner.discard();
+        h.succeed();
+    }
+
+    private static void afterHoursRewards(GameTestHelper h) {
+        var owner = player(h);
+        var data = Pantheon.of(owner);
+        var inv = owner.getInventory();
+        try {
+            check(h, data.claim(God.ZEUS, owner.getUUID(), "Test"), "Reward holder unavailable");
+            var seat = data.seat(God.ZEUS);
+            while (inv.getFreeSlot() >= 0) inv.setItem(inv.getFreeSlot(), new ItemStack(Items.STONE, 64));
+            for (int i = 0; i < 6; i++) Trials.advance(owner, true);
+            check(h, seat.contains("pending2") && !seat.contains("seal0"), "Full inventory must defer delivery");
+            String id = seat.getStringOr("pending2", "");
+            inv.setItem(1, ItemStack.EMPTY);
+            dev.xylonity.olympus.common.ascent.ChapterRewards.deliver(owner);
+            check(h, Relics.allowed(owner, inv.getItem(1)) && !seat.contains("pending2"), "Deferred relic unsealed");
+            String seal = seat.getStringOr("seal0", "");
+            seat.putString("pending2", id);
+            seat.remove("issued2");
+            inv.setItem(2, ItemStack.EMPTY);
+            dev.xylonity.olympus.common.ascent.ChapterRewards.deliver(owner);
+            check(h, inv.getItem(2).isEmpty() && seal.equals(seat.getStringOr("seal0", ""))
+                    && !seat.contains("pending2"), "Retry duplicated or invalidated relic");
+            seat.putInt("step", 17);
+            Trials.advance(owner, true);
+            check(h, adminCommand(owner, "quest completeall") == 0 && Pantheon.step(seat) == 17
+                    && Relics.allowed(owner, inv.getItem(1)), "Pending trial granted rewards or lost existing seals");
+            seat.putString("pending3", id);
+            data.reset(God.ZEUS);
+            check(h, !data.seat(God.ZEUS).contains("pending3") && !Relics.allowed(owner, inv.getItem(1)),
+                    "New assignment inherited old rewards");
+        } finally {
+            data.release(God.ZEUS);
+            owner.discard();
+        }
+        h.succeed();
+    }
+
+    private static void afterHoursProgress(GameTestHelper h) {
+        var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+        var codec = Pantheon.TYPE.codecFactory().create(h.getLevel());
+        var root = new net.minecraft.nbt.CompoundTag();
+        var legacy = new net.minecraft.nbt.CompoundTag();
+        root.put("finale", legacy);
+        check(h, !new Pantheon(root.copy()).defeated(), "Missing cooldown counted as victory");
+        var late = new Pantheon(root.copy());
+        late.claim(God.HADES, java.util.UUID.randomUUID(), "Hades");
+        late.seat(God.HADES).putInt("step", 15);
+        check(h, !late.unlocked(God.HADES), "Personal V alone unlocked VI");
+        late.afterHours().putBoolean("kronosDefeated", true);
+        check(h, late.unlocked(God.HADES), "World victory after personal V");
+        legacy.putLong("won", 10);
+        check(h, new Pantheon(root.copy()).defeated(), "Legacy win ignored");
+        legacy.remove("won");
+        legacy.putLong("nextSummon", 100);
+        var data = new Pantheon(root);
+        var ids = new java.util.HashSet<String>();
+        for (God god : God.values()) {
+            data.claim(god, java.util.UUID.randomUUID(), god.name());
+            for (int i = 0; i < 30; i++) {
+                check(h, ids.add(god.trialId(i)), "Duplicate trial ID");
+                if (i >= 15 && !(god == God.ZEUS && i < 18)) check(h, !god.trials.get(i).implemented() && god.rewardStack(i / 3).isEmpty() == (i >= 27), "Armor preview or locked chapter");
+            }
+            for (int step : new int[]{14, 15, 17, 18, 27, 29, 30}) {
+                data.seat(god).putInt("step", step);
+                data.seat(god).putInt("progress", 2);
+                data = codec.parse(ops, codec.encodeStart(ops, data).getOrThrow()).getOrThrow();
+                check(h, data.defeated() && data.unlocked(god) == (step >= 15)
+                        && Pantheon.complete(data.seat(god)) == (step == 30)
+                        && data.seat(god).getIntOr("progress", 0) == 2, "Progress lost at " + step);
+            }
+        }
+        data.reset(God.ZEUS);
+        check(h, !data.unlocked(God.ZEUS) && data.unlocked(God.ARES), "Reset affected other paths");
+        h.succeed();
+    }
+
     private static void ascent(GameTestHelper h) {
         var owner = player(h);
         var other = player(h);
@@ -2588,7 +3072,7 @@ public final class OlympusGameTests {
                 toggle.set(initialBypass);
             }
             check(h, !data.claim(God.ARES, owner.getUUID(), "First"), "Two gods for one player");
-            for (God god : God.values()) check(h, god.trials.size() == 15, "Incomplete path");
+            for (God god : God.values()) check(h, god.trials.size() == 30, "Incomplete path");
             Trials.count(owner, "craft", "minecraft:shield");
             check(h, Pantheon.step(data.seat(God.ZEUS)) == 0, "Wrong craft credited");
             Trials.count(owner, "craft", "minecraft:bow");

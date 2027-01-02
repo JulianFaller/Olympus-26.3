@@ -75,6 +75,7 @@ public final class BracersOfZeusRenderer implements ICurioRenderer.HumanoidRende
 
     @Override
     public void renderModel(final ItemStack stack, final SlotContext slotContext, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final int packedLight, final HumanoidRenderState renderState, final RenderLayerParent<HumanoidRenderState, EntityModel<HumanoidRenderState>> renderLayerParent, final EntityRendererProvider.Context context, final float yRotation, final float xRotation) {
+        if (renderState.chestEquipment.getItem() instanceof dev.xylonity.olympus.common.ascent.DivineArmor) return;
         final BracersOfZeusModel model = modelFor(renderState);
         submitArm(model, stack, HumanoidArm.LEFT, poseStack, submitNodeCollector, packedLight, renderState.outlineColor, THIRD_PERSON_Y_OFFSET, false);
         submitArm(model, stack, HumanoidArm.RIGHT, poseStack, submitNodeCollector, packedLight, renderState.outlineColor, THIRD_PERSON_Y_OFFSET, false);

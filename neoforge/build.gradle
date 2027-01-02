@@ -78,7 +78,7 @@ neoForge {
             gameDirectory = file('runs/client-test')
             systemProperty 'olympus.clientTest', 'true'
             systemProperty 'olympus.clientTestReport', file('build/reports/gametest/client-results.json').absolutePath
-            programArguments.addAll '--username', 'Steve', '--quickPlaySingleplayer', 'OlympusRegression', '--width', '640', '--height', '360'
+            programArguments.addAll '--username', 'Steve', '--quickPlaySingleplayer', 'OlympusRegressionGenerated', '--width', '640', '--height', '360'
         }
     }
 }
@@ -96,10 +96,11 @@ tasks.named('runGameTestServer').configure {
     }
 }
 
-def prepareClientTestWorld = tasks.register('prepareClientTestWorld', Copy) {
+// Use a dedicated mirror so earlier client runs cannot inject stale chunks or player data.
+def prepareClientTestWorld = tasks.register('prepareClientTestWorld', Sync) {
     dependsOn tasks.named('runGameTestServer')
     from 'runs/gametest/gametestserver/gametestworld'
-    into 'runs/client-test/saves/OlympusRegression'
+    into 'runs/client-test/saves/OlympusRegressionGenerated'
     exclude '**/session.lock'
     doLast {
         def config = file('runs/client-test/config/fml.toml')

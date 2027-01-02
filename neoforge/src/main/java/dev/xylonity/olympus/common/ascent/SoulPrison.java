@@ -1,5 +1,6 @@
 package dev.xylonity.olympus.common.ascent;
 
+import dev.xylonity.olympus.common.event.BossScaling;
 import dev.xylonity.olympus.config.OlympusConfig;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -43,9 +44,10 @@ final class SoulPrison {
         boolean hasAlly = false;
         ServerPlayer helper = null;
         for (var player : level.players()) {
-            if (player == captive || !boss.eligible(player)) continue;
+            if (player == captive || player.isRemoved() || !boss.eligible(player)
+                    || player.distanceToSqr(center) > 16 * 16 || !player.hasLineOfSight(captive)) continue;
             hasAlly = true;
-            if (player.isShiftKeyDown() && player.distanceToSqr(center) <= REACH * REACH && player.hasLineOfSight(captive)) {
+            if (player.isShiftKeyDown() && player.distanceToSqr(center) <= REACH * REACH) {
                 if (helper == null || player.getUUID().equals(rescuer)) helper = player;
             }
         }
@@ -62,7 +64,10 @@ final class SoulPrison {
         }
         if (helper == null || !helper.getUUID().equals(rescuer)) progress = 0;
         rescuer = helper == null ? null : helper.getUUID();
-        if (helper != null && ++progress >= RESCUE_TICKS) return release(boss, level, false);
+        if (helper != null && ++progress >= RESCUE_TICKS) {
+            BossScaling.contribute(boss, helper);
+            return release(boss, level, false);
+        }
         if (remaining % 5 == 0) {
             drawBars(level);
             var prompt = Component.translatable("ascent.kronos.rescue", captive.getName(), (remaining + 19) / 20, progress * 5);

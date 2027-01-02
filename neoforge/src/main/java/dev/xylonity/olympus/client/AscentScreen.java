@@ -15,6 +15,7 @@ import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
@@ -35,10 +36,16 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 public final class AscentScreen extends Screen {
     private static final KeyMapping.Category CATEGORY = new KeyMapping.Category(Olympus.of("ascent"));
     static final KeyMapping HUD_EDITOR = new KeyMapping("key.olympus.hud_editor", InputConstants.KEY_RSHIFT, CATEGORY);
+    static final KeyMapping OPTIONS = new KeyMapping("key.olympus.options", InputConstants.UNKNOWN.getValue(), CATEGORY);
     private static final KeyMapping JOURNAL = new KeyMapping("key.olympus.journal", InputConstants.KEY_J, CATEGORY);
+    private static final KeyMapping DUNGEONS = new KeyMapping("key.olympus.dungeons", InputConstants.UNKNOWN.getValue(), CATEGORY);
+    private static final KeyMapping ROSTER = new KeyMapping("key.olympus.roster", InputConstants.UNKNOWN.getValue(), CATEGORY);
+    private static final KeyMapping GUIDE = new KeyMapping("key.olympus.guide", InputConstants.UNKNOWN.getValue(), CATEGORY);
     static final KeyMapping GIFT = new KeyMapping("key.olympus.gift", InputConstants.KEY_G, CATEGORY);
     static final KeyMapping ULTIMATE = new KeyMapping("key.olympus.ultimate", InputConstants.KEY_V, CATEGORY);
     private static final int GOLD = 0xfff1cc7d;
+    private enum StartTab { JOURNAL, ROSTER, DUNGEONS, GUIDE }
+    private static StartTab pendingTab;
     private final CompoundTag state;
     private final CompoundTag roster;
     private boolean overview;
@@ -50,15 +57,19 @@ public final class AscentScreen extends Screen {
     private int chapter;
     private God guide;
     private int ability;
-    private static final String[] CHAPTERS = {"I", "II", "III", "IV", "V"};
+    private static final String[] CHAPTERS = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
 
     @SubscribeEvent
     public static void register(RegisterKeyMappingsEvent event) {
         event.registerCategory(CATEGORY);
         event.register(JOURNAL);
+        event.register(DUNGEONS);
+        event.register(ROSTER);
+        event.register(GUIDE);
         event.register(GIFT);
         event.register(ULTIMATE);
         event.register(HUD_EDITOR);
+        event.register(OPTIONS);
     }
 
     @SubscribeEvent
@@ -69,9 +80,37 @@ public final class AscentScreen extends Screen {
             client.gui.setScreen(new HudEditorScreen());
             return;
         }
-        if (JOURNAL.consumeClick()) command("");
+        if (OPTIONS.consumeClick()) {
+            client.gui.setScreen(new HudEditorScreen(true));
+            return;
+        }
+        if (DUNGEONS.consumeClick()) {
+            openTab(StartTab.DUNGEONS);
+            return;
+        }
+        if (ROSTER.consumeClick()) {
+            openTab(StartTab.ROSTER);
+            return;
+        }
+        if (GUIDE.consumeClick()) {
+            openTab(StartTab.GUIDE);
+            return;
+        }
+        if (JOURNAL.consumeClick()) {
+            openTab(StartTab.JOURNAL);
+            return;
+        }
         if (GIFT.consumeClick()) command(" gift");
         if (ULTIMATE.consumeClick()) command(" ultimate");
+    }
+
+    private static void openTab(StartTab tab) {
+        pendingTab = tab;
+        command("");
+    }
+
+    static void clearPendingTab() {
+        pendingTab = null;
     }
 
     private static void command(String suffix) {
@@ -91,25 +130,77 @@ public final class AscentScreen extends Screen {
             return;
         }
         if (!mc.player.isAlive()) return;
-        if (state.contains("kronosWarning")) {
-            mc.gui.setScreen(new ConfirmScreen(accepted -> {
-                mc.gui.setScreen(null);
-                if (accepted) command(" kronos confirm");
-            }, Component.translatable("ascent.kronos_warning"),
-                    Component.translatable("ascent.kronos_message", state.getIntOr("kronosWarning", 1))));
-            return;
-        }
-        if (mc.gui.screen() instanceof AscentScreen current && current.god == null && current.state.equals(state)) return;
-        mc.gui.setScreen(new AscentScreen(state));
+        var tab = pendingTab;
+        pendingTab = null;
+        if (tab == null && mc.gui.screen() instanceof AscentScreen current && current.god == null && current.state.equals(state)) return;
+        mc.gui.setScreen(new AscentScreen(state, tab));
     }
 
     public AscentScreen(CompoundTag state) {
+        this(state, null);
+    }
+
+    private AscentScreen(CompoundTag state, StartTab tab) {
         super(Component.translatable("ascent.title"));
         this.state = state;
         roster = state.getCompoundOrEmpty("roster");
         god = state.contains("god") ? God.valueOf(state.getStringOr("god", "")) : null;
-        step = state.getIntOr("step", 0);
-        chapter = Math.min(4, step / 3);
+        step = Math.clamp(state.getIntOr("step", 0), 0, God.STEPS);
+        chapter = Math.clamp(state.getIntOr("preview", step / 3 + 1) - 1, 0, 9);
+        if (tab != null) applyTab(tab);
+    }
+
+    private void applyTab(StartTab tab) {
+        overview = false;
+        bosses = false;
+        guide = null;
+        pending = null;
+        switch (tab) {
+            case JOURNAL -> {}
+            case ROSTER -> overview = true;
+            case DUNGEONS -> {
+                overview = true;
+                bosses = true;
+                refreshPlaces();
+            }
+            case GUIDE -> {
+                guide = god != null ? god : God.ZEUS;
+                ability = god == null ? 0 : Math.min(4, chapter);
+            }
+        }
+    }
+
+    private StartTab currentTab() {
+        if (overview) return bosses ? StartTab.DUNGEONS : StartTab.ROSTER;
+        if (guide != null) return StartTab.GUIDE;
+        return StartTab.JOURNAL;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (HUD_EDITOR.matches(event)) {
+            Minecraft.getInstance().gui.setScreen(new HudEditorScreen());
+            return true;
+        }
+        if (OPTIONS.matches(event)) {
+            Minecraft.getInstance().gui.setScreen(new HudEditorScreen(true));
+            return true;
+        }
+        StartTab target = null;
+        if (DUNGEONS.matches(event)) target = StartTab.DUNGEONS;
+        else if (ROSTER.matches(event)) target = StartTab.ROSTER;
+        else if (GUIDE.matches(event)) target = StartTab.GUIDE;
+        else if (JOURNAL.matches(event)) target = StartTab.JOURNAL;
+        if (target != null) {
+            if (currentTab() == target) {
+                if (shouldCloseOnEsc()) super.onClose();
+            } else {
+                applyTab(target);
+                rebuildWidgets();
+            }
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     @Override
@@ -164,7 +255,7 @@ public final class AscentScreen extends Screen {
                     rebuildWidgets();
                 }).active = guide != option;
             }
-            for (int i = 0; i < CHAPTERS.length; i++) {
+            for (int i = 0; i < 5; i++) {
                 int page = i;
                 Component label = switch (i) {
                     case 0 -> Component.translatable("ascent.guide.gift");
@@ -183,9 +274,9 @@ public final class AscentScreen extends Screen {
             overview = true;
             rebuildWidgets();
         });
-        button(god == null ? 68 : 50, god == null ? -89 : -64, god == null ? 68 : 86, Component.translatable("ascent.guide"), () -> {
+        button(68, god == null ? -89 : -64, 68, Component.translatable("ascent.guide"), () -> {
             guide = god != null ? god : pending != null ? pending : God.ZEUS;
-            ability = god == null ? 0 : chapter;
+            ability = god == null ? 0 : Math.min(4, chapter);
             rebuildWidgets();
         });
         if (god == null) {
@@ -204,7 +295,7 @@ public final class AscentScreen extends Screen {
                 button(5, 49, 110, Component.translatable("ascent.confirm"), () -> command(" choose " + pending.id()));
             }
         } else {
-            if (step < 15) {
+            if (step < God.STEPS) {
                 button(-138, -88, 59, Component.translatable(state.getBooleanOr("tracker", true)
                         ? "ascent.tracker.on" : "ascent.tracker.off"), () -> command(" tracker"));
             }
@@ -216,12 +307,17 @@ public final class AscentScreen extends Screen {
                             Minecraft.getInstance().gui.setScreen(null);
                             command(" recall " + slot);
                         } else Minecraft.getInstance().gui.setScreen(this);
-                    }, god.reward(slot), Component.translatable("ascent.recall.confirm")));
+                    }, god.reward(slot), Component.translatable(slot >= 5 ? "ascent.storm.recall" : "ascent.recall.confirm")));
                 });
             }
-            for (int i = 0; i < 5; i++) {
+            int start = chapter < 5 ? 0 : 5;
+            button(35, -64, 30, Component.literal(start == 0 ? ">" : "<"), () -> {
+                chapter = start == 0 ? 5 : 0;
+                rebuildWidgets();
+            });
+            for (int i = start; i < start + 5; i++) {
                 int page = i;
-                button(-135 + i * 37, -64, 34, Component.literal(CHAPTERS[i]), () -> {
+                button(-135 + (i - start) * 34, -64, 32, Component.literal(CHAPTERS[i]), () -> {
                     chapter = page;
                     rebuildWidgets();
                 }).active = chapter != i;
@@ -231,9 +327,9 @@ public final class AscentScreen extends Screen {
                 HudLayout.save();
                 rebuildWidgets();
             });
-            if (step < 15 && chapter == step / 3 && god.trials.get(step).kind().equals("offer")) {
+            if (step < God.STEPS && chapter == step / 3 && god.trials.get(step).kind().equals("offer")) {
                 button(-130, 53, 180, Component.translatable("ascent.offer"), this::confirmOffering);
-            } else if (step == 15) {
+            } else if (step >= God.ASCENT) {
                 button(-130, 53, 85, Component.translatable(state.getBooleanOr("hidden", false) ? "ascent.show" : "ascent.hide"), () -> command(" aura"));
                 long days = state.getLongOr("kronosDays", 0);
                 Component label = days > 0 ? Component.translatable("ascent.kronos.days", days)
@@ -392,7 +488,15 @@ public final class AscentScreen extends Screen {
     }
 
     private void drawRoster(GuiGraphicsExtractor g, int x, int y) {
-        g.centeredText(font, Component.translatable("ascent.roster.title"), x, y - 84, GOLD);
+        boolean pendingGate = state.contains("pendingPortal");
+        var portal = state.getCompoundOrEmpty(pendingGate ? "pendingPortal" : "portal");
+        var gate = portal.isEmpty() ? Component.translatable("ascent.gate.closed")
+                : Component.translatable(pendingGate ? "ascent.gate.pending" : "ascent.gate", portal.getStringOr("dimension", "")
+                + " " + BlockPos.of(portal.getLongOr("pos", 0)).toShortString());
+        var lines = font.split(gate, 272);
+        for (int i = 0; i < Math.min(lines.size(), 2); i++) {
+            g.centeredText(font, lines.get(i), x, y - (lines.size() == 1 ? 84 : 91) + 10 * i, GOLD);
+        }
         for (God option : God.values()) {
             int row = y - 64 + option.ordinal() * 32;
             int color = 0xff000000 | option.color();
@@ -409,16 +513,17 @@ public final class AscentScreen extends Screen {
             g.text(font, entry.getStringOr("name", ""), x - 62, row + 5, 0xffecf1f8);
             g.text(font, status, x + 127 - font.width(status), row + 5, online ? 0xff8adbaa : 0xffafbed3);
             int done = entry.getIntOr("step", 0);
-            g.text(font, Component.translatable("ascent.roster.chapter", CHAPTERS[Math.min(4, done / 3)]),
+            g.text(font, Component.translatable("ascent.roster.chapter", CHAPTERS[Math.min(entry.getBooleanOr("unlocked", false) ? 9 : 4, done / 3)]),
                     x - 127, row + 17, 0xffafbed3);
             g.fill(x - 62, row + 19, x + 84, row + 22, 0xff303e55);
-            g.fill(x - 62, row + 19, x - 62 + 146 * done / 15, row + 22, color);
-            String count = done + "/15";
+            g.fill(x - 62, row + 19, x - 62 + 146 * done / God.STEPS, row + 22, color);
+            String count = done + "/" + God.STEPS;
             g.text(font, count, x + 127 - font.width(count), row + 17, 0xffecf1f8);
         }
     }
 
     private boolean canRecall() {
+        if (chapter >= 5 && chapter <= 8) return state.getBooleanOr("issued" + (chapter + 1), false);
         return god != null && chapter >= 1 && chapter <= god.relics.size() && step >= (chapter + 1) * 3;
     }
 
@@ -462,8 +567,18 @@ public final class AscentScreen extends Screen {
     }
 
     public static Component trialHint(God.Trial trial) {
+        if (!trial.implemented()) return Component.translatable("ascent.pending");
         String target = trial.kind().equals("height") ? "" : "." + trial.target().replace("olympus:", "");
         var text = Component.translatable("ascent.hint." + trial.kind() + target);
+        if (trial.kind().equals("storm")) {
+            var config = dev.xylonity.olympus.config.OlympusConfig.INSTANCE;
+            int seconds = switch (trial.target()) {
+                case "zeus_vi_1" -> config.anchorSeconds.get();
+                case "zeus_vi_2" -> config.conductorSeconds.get();
+                default -> config.spireSeconds.get();
+            };
+            return Component.translatable("ascent.hint.storm" + target, seconds);
+        }
         if (trial.kind().equals("offer")) {
             text.append("\n").append(Component.translatable("ascent.hint.offer_hand").withColor(GOLD));
         }
@@ -472,7 +587,8 @@ public final class AscentScreen extends Screen {
 
     private void drawReward(GuiGraphicsExtractor g, int x, int y) {
         ItemStack stack = god.rewardStack(chapter);
-        var label = Component.translatable("ascent.reward", god.reward(chapter));
+        var label = chapter >= 5 && state.getBooleanOr("pending" + (chapter + 1), false) ? Component.translatable("ascent.storm.pending")
+                : Component.translatable("ascent.reward", god.reward(chapter));
         g.centeredText(font, label, stack.isEmpty() ? x : x - 16, y + 31, GOLD);
         if (!stack.isEmpty()) g.item(stack, x + 106, y + 27);
     }
@@ -493,7 +609,7 @@ public final class AscentScreen extends Screen {
             return;
         }
         g.centeredText(font, god == null ? title : Component.translatable("ascent.rank", god.label(),
-                Component.translatable("ascent.rank." + (step == 15 ? 4 : Math.min(3, step / 3)))), x, y - 82, accent);
+                Component.translatable("ascent.rank." + (step >= God.ASCENT ? 4 : Math.min(3, step / 3)))), x, y - 82, accent);
         if (god == null && pending == null) {
             for (God option : God.values()) {
                 int row = y - 61 + option.ordinal() * 33;
@@ -518,9 +634,16 @@ public final class AscentScreen extends Screen {
             for (int index = first; index < end; index++) {
                 int row = y - 34 + (index - first) * 17;
                 var trial = god.trials.get(index);
+                if (!trial.implemented() || index >= God.ASCENT && !state.getBooleanOr("unlocked", false)) {
+                    String key = state.getBooleanOr("unlocked", false) ? "ascent.pending" : "ascent.chapter.locked";
+                    g.text(font, CHAPTERS[chapter] + "." + (index % 3 + 1) + "  " + Component.translatable(key).getString(),
+                            x - 135, row, index == step ? accent : 0xffa5aec0);
+                    continue;
+                }
                 if (mouseX >= x - 137 && mouseX < x + 137 && mouseY >= row - 4 && mouseY < row + 13) {
                     g.fill(x - 137, row - 4, x + 137, row + 13, 0xff303e55);
-                    g.setTooltipForNextFrame(font.split(trialHint(trial), Math.min(220, width / 2 - 20)), mouseX, mouseY);
+                    g.setTooltipForNextFrame(font.split(index > step && index >= God.ASCENT
+                            ? Component.translatable("ascent.storm.previous").append(" ").append(trialHint(trial)) : trialHint(trial), Math.min(220, width / 2 - 20)), mouseX, mouseY);
                 }
                 String status = index < step ? "✓" : index == step ? "◆" : "·";
                 int color = index < step ? 0xff8adbaa : index == step ? accent : 0xffa5aec0;
@@ -532,8 +655,8 @@ public final class AscentScreen extends Screen {
                 }
             }
             g.fill(x - 125, y + 17, x + 94, y + 20, 0xff0a1220);
-            g.fill(x - 125, y + 17, x - 125 + 219 * step / 15, y + 20, accent);
-            String percent = Math.round(100f * step / 15) + "%";
+            g.fill(x - 125, y + 17, x - 125 + 219 * step / God.STEPS, y + 20, accent);
+            String percent = Math.round(100f * step / God.STEPS) + "%";
             g.text(font, percent, x + 125 - font.width(percent), y + 13, accent);
             drawReward(g, x, y);
             var keys = Component.translatable("ascent.keys", JOURNAL.getTranslatedKeyMessage(),

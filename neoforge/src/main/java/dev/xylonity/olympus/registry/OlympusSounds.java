@@ -15,6 +15,9 @@ public final class OlympusSounds {
         return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(Olympus.of(name)));
     }
 
+    public static final DeferredHolder<SoundEvent, SoundEvent> TIME_BELL = alias("time_bell");
+    public static final DeferredHolder<SoundEvent, SoundEvent> TIME_FALL = alias("time_fall");
+    public static final DeferredHolder<SoundEvent, SoundEvent> TIME_FRACTURE = alias("time_fracture");
     public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_HEAT = alias("warning_heat");
     public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_RAY = alias("warning_ray");
     public static final DeferredHolder<SoundEvent, SoundEvent> WARNING_ATTACK = alias("warning_attack");

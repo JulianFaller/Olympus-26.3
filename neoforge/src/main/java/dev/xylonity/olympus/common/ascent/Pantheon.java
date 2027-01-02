@@ -15,11 +15,51 @@ public final class Pantheon extends SavedData {
     private final CompoundTag root;
     final java.util.List<Tsunami> waves = new java.util.ArrayList<>();
     // Confirmations are deliberately short lived and never survive a world reload.
-    record Warning(int count, long expires) {}
-    final java.util.Map<UUID, Warning> warnings = new java.util.HashMap<>();
+    KronosInvitation invitation;
+    final java.util.Set<UUID> clockViewers = new java.util.HashSet<>();
 
     public Pantheon(CompoundTag root) {
         this.root = root;
+        if (!root.contains("afterHours")) {
+            var state = new CompoundTag();
+            state.putInt("version", 1);
+            var old = root.getCompoundOrEmpty("finale");
+            boolean won = old.getLongOr("nextSummon", 0) > 0 || old.getLongOr("won", 0) > 0;
+            state.putBoolean("kronosDefeated", won);
+            state.putBoolean("legacyPortal", won);
+            state.putBoolean("typhonDefeated", false);
+            for (God god : God.values()) {
+                var place = seat(god);
+                if (!place.contains("owner")) continue;
+                place.putString("assignment", UUID.randomUUID().toString());
+                // Earlier versions awarded completed chapters at advancement time.
+                for (int chapter = 1; chapter <= Math.min(5, step(place) / 3); chapter++) {
+                    place.putBoolean("issued" + chapter, true);
+                }
+            }
+            root.put("afterHours", state);
+            setDirty();
+        }
+    }
+
+    public CompoundTag afterHours() {
+        return root.getCompoundOrEmpty("afterHours");
+    }
+
+    public boolean defeated() {
+        return afterHours().getBooleanOr("kronosDefeated", false);
+    }
+
+    public boolean unlocked(God god) {
+        return defeated() && ascended(seat(god));
+    }
+
+    public static boolean ascended(CompoundTag seat) {
+        return step(seat) >= God.ASCENT;
+    }
+
+    public static boolean complete(CompoundTag seat) {
+        return step(seat) == God.STEPS;
     }
 
     public static Pantheon get(MinecraftServer server) {
@@ -44,6 +84,7 @@ public final class Pantheon extends SavedData {
     public boolean claim(God god, UUID id, String name) {
         if (root.contains(god.id()) || god(id) != null) return false;
         CompoundTag seat = new CompoundTag();
+        seat.putString("assignment", UUID.randomUUID().toString());
         seat.putString("owner", id.toString());
         seat.putString("name", name);
         root.put(god.id(), seat);
@@ -52,10 +93,14 @@ public final class Pantheon extends SavedData {
     }
 
     public void release(God god) {
-        warnings.clear();
         if (god == God.POSEIDON) waves.clear();
         root.remove(god.id());
         setDirty();
+    }
+
+    public boolean choiceOptional(ServerPlayer player) {
+        return Relics.creativeAccess(player) || player.isSpectator() || full() || defeated()
+                || invitation != null || finale().contains("active");
     }
 
     public boolean full() {
@@ -64,7 +109,7 @@ public final class Pantheon extends SavedData {
     }
 
     public static int step(CompoundTag seat) {
-        return seat.getIntOr("step", 0);
+        return Math.clamp(seat.getIntOr("step", 0), 0, God.STEPS);
     }
 
     public void reset(God god) {

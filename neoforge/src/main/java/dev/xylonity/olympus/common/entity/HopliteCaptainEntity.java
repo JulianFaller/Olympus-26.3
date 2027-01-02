@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.common.entity;
 
 import dev.xylonity.olympus.common.event.BossHealth;
+import dev.xylonity.olympus.common.event.BossScaling;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.BossEvent;
@@ -13,7 +14,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.level.Level;
 
-public final class HopliteCaptainEntity extends CursedHopliteEntity {
+public final class HopliteCaptainEntity extends CursedHopliteEntity implements BossScaling.ParticipantBoss {
     private final ServerBossEvent bar = new ServerBossEvent(java.util.UUID.randomUUID(), getDisplayName(),
             BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
 

@@ -135,7 +135,7 @@ public final class AscentHud {
         long now = player.level().getGameTime();
         var current = new ReadySnapshot(player, god, creative, now,
                 step >= 3 ? state.getLongOr("gift", 0) : 0,
-                step >= 15 ? state.getLongOr("ultimate", 0) : 0,
+                step >= God.ASCENT ? state.getLongOr("ultimate", 0) : 0,
                 cooldowns(player, god, creative, now));
         if (current.finishedSince(previousReady) && ClientPreferences.warnings > 0) {
             player.playSound(SoundEvents.NOTE_BLOCK_CHIME.value(), 0.45f * ClientPreferences.warnings / 100f, 1.4f);
@@ -163,13 +163,13 @@ public final class AscentHud {
         if (relicCooling || state.getBooleanOr("combat", false)) return true;
         int step = state.getIntOr("step", 0);
         return step >= 3 && state.getLongOr("gift", 0) > now
-                || step >= 15 && state.getLongOr("ultimate", 0) > now;
+                || step >= God.ASCENT && state.getLongOr("ultimate", 0) > now;
     }
 
     static void draw(GuiGraphicsExtractor g, DeltaTracker delta) {
         var mc = Minecraft.getInstance();
         var player = mc.player;
-        if (player == null || player.isSpectator() || !player.isAlive() || mc.gui.screen() != null) return;
+        if (player == null || player.isSpectator() || !player.isAlive() || mc.gui.screen() != null || mc.gui.hud.isHidden()) return;
         DiscoveryTitle.draw(g, player.tickCount);
         DamageNumbers.draw(g, player.tickCount);
         var stun = player.getEffect(dev.xylonity.olympus.registry.OlympusMobEffects.LIGHTNING_STUN);
@@ -208,7 +208,7 @@ public final class AscentHud {
                 box.end(g);
             }
         }
-        if (HudLayout.QUEST.shown(active) && god != null && step < 15 && state.getBooleanOr("tracker", true)) tracker(g, player, state, god, step);
+        if (HudLayout.QUEST.shown(active) && god != null && step >= 0 && step < God.STEPS && state.getBooleanOr("tracker", true)) tracker(g, player, state, god, step);
         boolean summons = army + minions > 0;
         if (summons && HudLayout.SUMMONS.shown(true)) {
             var box = HudLayout.SUMMONS.bounds(g.guiWidth(), g.guiHeight(), 12, showHeat);
@@ -225,7 +225,7 @@ public final class AscentHud {
                         AscentScreen.GIFT.getTranslatedKeyMessage(), god.color(), HudLayout.GIFT);
                 box.end(g);
             }
-            if (step >= 15) {
+            if (step >= God.ASCENT) {
                 long ultRem = state.getLongOr("ultimate", 0) - now;
                 if (HudLayout.ULTIMATE.shown(inCombat || ultRem > 0)) {
                     var box = HudLayout.ULTIMATE.bounds(g.guiWidth(), g.guiHeight(), 20, showHeat);
@@ -384,10 +384,15 @@ public final class AscentHud {
             }
         }
         int w = HudLayout.QUEST.width;
-        var lines = font.split(Component.translatable("ascent." + god.id() + "." + step), w - 12);
+        boolean locked = step >= God.ASCENT && !state.getBooleanOr("unlocked", false);
+        String key = locked ? "ascent.chapter.locked"
+                : trial.implemented() ? "ascent." + god.id() + "." + step
+                : step == God.ASCENT ? "ascent.path.ready" : "ascent.pending";
+        var lines = font.split(Component.translatable(key), w - 12);
         var panel = HudLayout.QUEST.bounds(g.guiWidth(), g.guiHeight(), 18 + lines.size() * 10, !player.getActiveEffects().isEmpty());
         panel.begin(g);
-        drawTracker(g, god, lines, Math.min(progress, trial.total()) + "/" + trial.total());
+        drawTracker(g, god, lines, !locked && trial.implemented() ? Math.min(progress, trial.total()) + "/" + trial.total()
+                : step + "/" + God.STEPS);
         panel.end(g);
     }
 

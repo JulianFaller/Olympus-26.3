@@ -30,7 +30,12 @@ public final class HudEditorScreen extends Screen {
     private double grabY;
 
     public HudEditorScreen() {
+        this(false);
+    }
+
+    public HudEditorScreen(boolean openOptions) {
         super(Component.translatable("key.olympus.hud_editor"));
+        if (openOptions) category = Category.HUD;
     }
 
     @Override
@@ -257,8 +262,13 @@ public final class HudEditorScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (AscentScreen.HUD_EDITOR.matches(event)) {
+        if (AscentScreen.HUD_EDITOR.matches(event) || (category != null && AscentScreen.OPTIONS.matches(event))) {
             onClose();
+            return true;
+        }
+        if (category == null && AscentScreen.OPTIONS.matches(event)) {
+            category = Category.HUD;
+            rebuildWidgets();
             return true;
         }
         if (category != null) return super.keyPressed(event);

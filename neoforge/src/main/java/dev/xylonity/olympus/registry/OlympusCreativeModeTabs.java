@@ -23,6 +23,9 @@ public final class OlympusCreativeModeTabs {
                                 output.accept(relic.get());
                             }
                         }
+                        for (var god : God.values()) {
+                            for (int chapter = 6; chapter <= 9; chapter++) output.accept(god.armor(chapter));
+                        }
                         output.accept(OlympusItems.APHRODITE_LYRE.get());
                         output.accept(OlympusItems.ICARUS_WINGS.get());
                         output.accept(OlympusItems.MINOTAUR_HORN.get());
@@ -48,6 +51,11 @@ public final class OlympusCreativeModeTabs {
                         output.accept(OlympusItems.DUNGEON_KEY.get());
                         output.accept(OlympusItems.PARTHENON_SPAWNER.get());
                         output.accept(OlympusItems.LOCKED_CHEST.get());
+                        output.accept(OlympusItems.LIMESTONE.get());
+                        output.accept(OlympusItems.BRONZE_PLATE.get());
+                        output.accept(OlympusItems.SALTSTONE.get());
+                        output.accept(OlympusItems.PRISON_STONE.get());
+                        output.accept(OlympusItems.ASH_BRICKS.get());
                         output.accept(OlympusItems.PENTELIC_MARBLE.get());
                         output.accept(OlympusItems.PENTELIC_MARBLE_STAIRS.get());
                         output.accept(OlympusItems.PENTELIC_MARBLE_SLAB.get());

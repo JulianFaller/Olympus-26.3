@@ -1,6 +1,8 @@
 package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.ascent.DivineArmor;
+import net.minecraft.world.item.equipment.ArmorType;
 import dev.xylonity.olympus.common.item.MinotaurHornItem;
 import dev.xylonity.olympus.common.item.MedusaHeadItem;
 import dev.xylonity.olympus.common.item.BracersOfZeusItem;
@@ -52,6 +54,28 @@ public class OlympusItems {
             properties -> properties.spawnEgg(OlympusEntities.SIREN.get()));
     // Keep the original registry ID for sealed relics in existing worlds.
     public static final DeferredItem<Item> EAGLE_EYE_OF_ZEUS = ITEMS.registerSimpleItem("zeus_crown", p -> p.stacksTo(1).rarity(Rarity.EPIC));
+    public static final DeferredItem<DivineArmor> ZEUS_BOOTS = armor("zeus", ArmorType.BOOTS);
+    public static final DeferredItem<DivineArmor> ZEUS_LEGGINGS = armor("zeus", ArmorType.LEGGINGS);
+    public static final DeferredItem<DivineArmor> ZEUS_CHESTPLATE = armor("zeus", ArmorType.CHESTPLATE);
+    public static final DeferredItem<DivineArmor> ZEUS_DIVINE_HELMET = armor("zeus", ArmorType.HELMET);
+    public static final DeferredItem<DivineArmor> POSEIDON_BOOTS = armor("poseidon", ArmorType.BOOTS);
+    public static final DeferredItem<DivineArmor> POSEIDON_LEGGINGS = armor("poseidon", ArmorType.LEGGINGS);
+    public static final DeferredItem<DivineArmor> POSEIDON_CHESTPLATE = armor("poseidon", ArmorType.CHESTPLATE);
+    public static final DeferredItem<DivineArmor> POSEIDON_DIVINE_HELMET = armor("poseidon", ArmorType.HELMET);
+    public static final DeferredItem<DivineArmor> HADES_BOOTS = armor("hades", ArmorType.BOOTS);
+    public static final DeferredItem<DivineArmor> HADES_LEGGINGS = armor("hades", ArmorType.LEGGINGS);
+    public static final DeferredItem<DivineArmor> HADES_CHESTPLATE = armor("hades", ArmorType.CHESTPLATE);
+    public static final DeferredItem<DivineArmor> HADES_DIVINE_HELMET = armor("hades", ArmorType.HELMET);
+    public static final DeferredItem<DivineArmor> ARES_BOOTS = armor("ares", ArmorType.BOOTS);
+    public static final DeferredItem<DivineArmor> ARES_LEGGINGS = armor("ares", ArmorType.LEGGINGS);
+    public static final DeferredItem<DivineArmor> ARES_CHESTPLATE = armor("ares", ArmorType.CHESTPLATE);
+    public static final DeferredItem<DivineArmor> ARES_DIVINE_HELMET = armor("ares", ArmorType.HELMET);
+
+    private static DeferredItem<DivineArmor> armor(String god, ArmorType type) {
+        String name = type == ArmorType.HELMET ? "divine_helmet" : type.getName();
+        return ITEMS.registerItem(god + "_" + name, properties -> new DivineArmor(properties, god, type));
+    }
+
     public static final DeferredItem<ThunderboltItem> THUNDERBOLT = ITEMS.registerItem("thunderbolt", ThunderboltItem::new, p -> p
             .rarity(Rarity.EPIC).durability(2000).component(DataComponents.UNBREAKABLE, Unit.INSTANCE)
             .attributes(TridentItem.createAttributes()).component(DataComponents.TOOL, TridentItem.createToolProperties())
@@ -82,6 +106,11 @@ public class OlympusItems {
     public static final DeferredItem<SpawnEggItem> ELITE_HARPY_SPAWN_EGG = ITEMS.registerItem("elite_harpy_spawn_egg", SpawnEggItem::new, properties -> properties.spawnEgg(OlympusEntities.ELITE_HARPY.get()));
     public static final DeferredItem<Item> DUNGEON_KEY = ITEMS.registerSimpleItem("dungeon_key", properties -> properties.rarity(Rarity.RARE));
     public static final DeferredItem<Item> PARTHENON_KEY = ITEMS.registerSimpleItem("parthenon_key", properties -> properties.rarity(Rarity.RARE));
+    public static final DeferredItem<BlockItem> LIMESTONE = ITEMS.registerSimpleBlockItem(OlympusBlocks.LIMESTONE);
+    public static final DeferredItem<BlockItem> BRONZE_PLATE = ITEMS.registerSimpleBlockItem(OlympusBlocks.BRONZE_PLATE);
+    public static final DeferredItem<BlockItem> SALTSTONE = ITEMS.registerSimpleBlockItem(OlympusBlocks.SALTSTONE);
+    public static final DeferredItem<BlockItem> PRISON_STONE = ITEMS.registerSimpleBlockItem(OlympusBlocks.PRISON_STONE);
+    public static final DeferredItem<BlockItem> ASH_BRICKS = ITEMS.registerSimpleBlockItem(OlympusBlocks.ASH_BRICKS);
     public static final DeferredItem<BlockItem> PARTHENON_SPAWNER = ITEMS.registerSimpleBlockItem(OlympusBlocks.PARTHENON_SPAWNER);
     public static final DeferredItem<BlockItem> LOCKED_CHEST = ITEMS.registerSimpleBlockItem(OlympusBlocks.LOCKED_CHEST);
     public static final DeferredItem<BracersOfZeusItem> BRACERS_OF_ZEUS = ITEMS.registerItem("bracers_of_zeus", BracersOfZeusItem::new, properties -> properties.stacksTo(1).rarity(Rarity.EPIC));

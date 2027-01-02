@@ -1,7 +1,9 @@
 package dev.xylonity.olympus.common.ascent;
 
+import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.event.BossHealth;
-
+import dev.xylonity.olympus.common.event.BossScaling;
+import dev.xylonity.olympus.common.tartaros.PortalTravel;
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -13,11 +15,11 @@ import dev.xylonity.olympus.config.OlympusConfig;
 import dev.xylonity.olympus.registry.OlympusEntities;
 import dev.xylonity.olympus.registry.OlympusMobEffects;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -47,7 +49,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -56,7 +57,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-public final class Kronos extends Monster implements GeoEntity {
+public final class Kronos extends Monster implements GeoEntity, BossScaling.ParticipantBoss {
     private static final DustParticleOptions GOLD = new DustParticleOptions(0xFFCA45, 1.6F);
     private static final DustParticleOptions FROST = new DustParticleOptions(0x76EFFF, 1.5F);
     private static final int CLOCK_INNER = 4;
@@ -112,10 +113,12 @@ public final class Kronos extends Monster implements GeoEntity {
     private final List<Vec3> rays = new ArrayList<>();
     private final Set<UUID> waveHit = new HashSet<>();
     private Vec3 origin = Vec3.ZERO;
+    private BlockPos clockCenter;
     private Vec3 facing = Vec3.ZERO;
     private int cooldown = 30;
     private int elapsed;
     private int turn;
+    private boolean rehearsal;
     private boolean enraged;
     private boolean prisonReady;
     private SoulPrison prison;
@@ -156,6 +159,8 @@ public final class Kronos extends Monster implements GeoEntity {
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
+        if (clockCenter != null) output.putLong("ClockCenter", clockCenter.asLong());
+        output.putBoolean("Rehearsal", rehearsal);
         output.putBoolean("Divine", isDivine());
         output.putBoolean("Enraged", enraged);
     }
@@ -163,6 +168,8 @@ public final class Kronos extends Monster implements GeoEntity {
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
+        clockCenter = input.getLong("ClockCenter").map(BlockPos::of).orElse(null);
+        rehearsal = input.getBooleanOr("Rehearsal", false);
         entityData.set(DIVINE, input.getBooleanOr("Divine", false));
         enraged = isDivine() || input.getBooleanOr("Enraged", false);
         prisonReady = enraged;
@@ -183,88 +190,102 @@ public final class Kronos extends Monster implements GeoEntity {
     }
 
     public static int summon(ServerPlayer player, boolean confirm) {
+        if (confirm) return 0; // A confirmation must reference its invitation.
+        return KronosInvitation.open(player, player.level().getServer().getPlayerList()::getPlayers);
+    }
+
+    static boolean canCall(ServerPlayer player) {
         var data = Pantheon.of(player);
-        var level = player.level();
         var caller = data.god(player.getUUID());
-        if (caller == null || !player.isAlive() || player.isSpectator()) return 0;
-        if (Pantheon.step(data.seat(caller)) < 15) {
+        if (caller == null || !player.isAlive() || player.isSpectator()) return false;
+        if (!Pantheon.ascended(data.seat(caller))) {
             player.sendSystemMessage(Component.translatable("ascent.unearned"));
-            return 0;
+            return false;
         }
-        var finale = data.finale();
-        if (finale.contains("active")) {
-            player.sendSystemMessage(Component.translatable("ascent.started", finale.getStringOr("place", "")));
-            return 0;
+        if (busy(data)) {
+            player.sendSystemMessage(Component.translatable("ascent.started", data.finale().getStringOr("place", "")));
+            return false;
         }
-        long days = remainingDays(level);
-        if (days > 0) {
-            player.sendSystemMessage(Component.translatable("ascent.kronos.wait", days));
-            return 0;
-        }
-        int count = 0;
-        for (God god : God.values()) {
-            var seat = data.seat(god);
-            if (Pantheon.step(seat) == 15 && level.players().stream().anyMatch(p -> p.isAlive() && !p.isSpectator()
-                    && p.getStringUUID().equals(seat.getStringOr("owner", "")) && p.distanceToSqr(player) <= 256)) {
-                count++;
-            }
-        }
-        var warning = data.warnings.remove(player.getUUID());
-        long now = level.getGameTime();
-        if (count < God.values().length && (!confirm || warning == null || warning.count() != count || warning.expires() < now)) {
-            data.warnings.put(player.getUUID(), new Pantheon.Warning(count, now + 600));
-            var state = new CompoundTag();
-            state.putInt("kronosWarning", count);
-            PacketDistributor.sendToPlayer(player, new AscentView(state));
-            return 0;
-        }
-        return spawn(player, player::sendSystemMessage);
+        long days = remainingDays(player.level());
+        if (days > 0) player.sendSystemMessage(Component.translatable("ascent.kronos.wait", days));
+        return days == 0;
+    }
+
+    private static boolean busy(Pantheon data) {
+        return data.finale().contains("active") || data.afterHours().contains("encounterId") || data.afterHours().contains("victory");
     }
 
     static int summonDirect(CommandSourceStack source, ServerPlayer player) {
-        var finale = Pantheon.of(player).finale();
-        if (finale.contains("active")) {
-            source.sendFailure(Component.translatable("ascent.started", finale.getStringOr("place", "")));
+        var data = Pantheon.of(player);
+        if (busy(data) || data.invitation != null) {
+            source.sendFailure(Component.translatable("ascent.started", data.finale().getStringOr("place", "")));
             return 0;
         }
-        if (spawn(player, source::sendFailure) == 0) return 0;
-        source.sendSuccess(() -> Component.translatable("ascent.kronos.summoned", finale.getStringOr("place", "")), true);
+        var notice = Component.translatable("ascent.invite.test");
+        source.sendSuccess(() -> notice, true);
+        player.level().getServer().getPlayerList().broadcastSystemMessage(notice, false);
+        var site = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(6));
+        if (spawn(player, site, List.of(player), true, source::sendFailure) == 0) return 0;
+        source.sendSuccess(() -> Component.translatable("ascent.kronos.summoned", data.finale().getStringOr("place", "")), true);
         return 1;
     }
 
-    private static int spawn(ServerPlayer player, java.util.function.Consumer<Component> failure) {
+    static Kronos prepare(ServerPlayer player, Vec3 pos, java.util.function.Consumer<Component> failure) {
         var level = player.level();
-        var data = Pantheon.of(player);
-        var finale = data.finale();
         var boss = OlympusEntities.KRONOS.get().create(level, EntitySpawnReason.MOB_SUMMONED);
-        if (boss == null) return 0;
-        var pos = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(6));
+        if (boss == null) return null;
         boss.setPos(pos);
-        if (level.getDifficulty() == Difficulty.PEACEFUL || !level.noCollision(boss)
-                || level.getBlockState(boss.blockPosition().below()).isAir()) {
+        var floor = boss.blockPosition().below();
+        if (level.getDifficulty() == Difficulty.PEACEFUL || level.dimension().identifier().equals(Olympus.of("tartaros"))
+                || !level.getWorldBorder().isWithinBounds(boss.getBoundingBox()) || !level.noCollision(boss)
+                || level.containsAnyLiquid(boss.getBoundingBox()) || !level.getBlockState(floor).entityCanStandOn(level, floor, boss)) {
             failure.accept(Component.translatable("ascent.space"));
-            return 0;
+            return null;
         }
+        return boss;
+    }
+
+    static int spawn(ServerPlayer player, Vec3 site, List<ServerPlayer> participants, boolean rehearsal,
+                     java.util.function.Consumer<Component> failure) {
+        var data = Pantheon.of(player);
+        if (busy(data) || (!rehearsal && !canCall(player))) return 0;
+        var level = player.level();
+        var boss = prepare(player, site, failure);
+        if (boss == null) return 0;
+        boss.rehearsal = rehearsal;
+        if (rehearsal) boss.setCustomName(Component.translatable("ascent.invite.test"));
         boss.setTarget(player);
         if (!level.addFreshEntity(boss)) return 0;
-        data.warnings.clear();
-        finale.putString("active", boss.getStringUUID());
-        finale.putString("place", level.dimension().identifier() + " " + boss.blockPosition().toShortString());
+        for (var participant : participants) BossScaling.contribute(boss, participant);
+        data.finale().putString("active", boss.getStringUUID());
+        data.finale().putString("place", level.dimension().identifier() + " " + boss.blockPosition().toShortString());
+        data.afterHours().putString("encounterId", boss.getStringUUID());
+        if (!rehearsal) PortalTravel.started(level);
         data.setDirty();
         return 1;
+    }
+
+    private boolean finishEncounter(Pantheon data) {
+        // Legacy encounters have only finale.active. New saves must agree on both IDs.
+        if (!getStringUUID().equals(data.finale().getStringOr("active", ""))
+                || !getStringUUID().equals(data.afterHours().getStringOr("encounterId", getStringUUID()))) return false;
+        data.finale().remove("active");
+        data.afterHours().remove("encounterId");
+        data.setDirty();
+        return true;
     }
 
     @Override
     public void remove(RemovalReason reason) {
         bar.removeAllPlayers();
-        if (reason == RemovalReason.DISCARDED && level() instanceof ServerLevel level) {
-            var data = Pantheon.get(level.getServer());
-            if (getStringUUID().equals(data.finale().getStringOr("active", ""))) {
-                data.finale().remove("active");
-                data.setDirty();
-            }
-        }
+        if (reason == RemovalReason.DISCARDED && level() instanceof ServerLevel level
+                && finishEncounter(Pantheon.get(level.getServer())) && !rehearsal) PortalTravel.aborted(level);
         super.remove(reason);
+    }
+
+    @Override
+    protected void dropAllDeathLoot(ServerLevel level, DamageSource source) {
+        if (!rehearsal) super.dropAllDeathLoot(level, source);
     }
 
     @Override
@@ -380,6 +401,7 @@ public final class Kronos extends Monster implements GeoEntity {
             case 4 -> Attack.STASIS;
             default -> Attack.STORM;
         };
+        if (attack == Attack.STASIS) clockCenter = BlockPos.containing(origin);
         if (attack == Attack.STORM) prisonReady = true;
         turn = (turn + 1) % (enraged ? 6 : 5);
         if (attack == Attack.FRACTURE || attack == Attack.STORM) {
@@ -605,10 +627,10 @@ public final class Kronos extends Monster implements GeoEntity {
         if (!(level() instanceof ServerLevel level) || !isDeadOrDying()) return;
         bar.removeAllPlayers();
         var data = Pantheon.get(level.getServer());
-        if (!getStringUUID().equals(data.finale().getStringOr("active", ""))) return;
+        if (!finishEncounter(data) || rehearsal) return;
         data.finale().putLong("nextSummon", level.getOverworldClockTime() + RESUMMON_DELAY);
         data.finale().remove("won");
-        data.finale().remove("active");
+        KronosVictory.start(data, level, clockCenter == null ? blockPosition() : clockCenter);
         data.setDirty();
         level.getServer().getPlayerList().broadcastSystemMessage(Component.translatable("ascent.won"), false);
         spawnAtLocation(level, new ItemStack(Items.NETHER_STAR, 4));

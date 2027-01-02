@@ -53,6 +53,7 @@ public final class HelmetOfHadesRenderer implements ICurioRenderer.HumanoidRende
 
     @Override
     public void renderModel(final ItemStack stack, final SlotContext slotContext, final PoseStack poseStack, final SubmitNodeCollector submitNodeCollector, final int packedLight, final HumanoidRenderState renderState, final RenderLayerParent<HumanoidRenderState, EntityModel<HumanoidRenderState>> renderLayerParent, final EntityRendererProvider.Context context, final float yRotation, final float xRotation) {
+        if (renderState.headEquipment.getItem() instanceof dev.xylonity.olympus.common.ascent.DivineArmor) return;
         poseStack.pushPose();
         model.headPart().translateAndRotate(poseStack);
 

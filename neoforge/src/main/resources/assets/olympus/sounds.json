@@ -1,4 +1,7 @@
 {
+  "time_bell": { "subtitle": "subtitles.olympus.time_bell", "sounds": ["olympus:time_bell"] },
+  "time_fall": { "subtitle": "subtitles.olympus.time_fall", "sounds": ["olympus:time_fall"] },
+  "time_fracture": { "subtitle": "subtitles.olympus.time_fracture", "sounds": ["olympus:time_fracture"] },
   "warning_heat": { "subtitle": "subtitles.block.note_block.note", "sounds": [{ "type": "event", "name": "minecraft:block.note_block.bell" }] },
   "warning_ray": { "subtitle": "subtitles.entity.warden.sonic_charge", "sounds": [{ "type": "event", "name": "minecraft:entity.warden.sonic_charge" }] },
   "warning_attack": { "subtitle": "subtitles.block.amethyst_block.resonate", "sounds": [{ "type": "event", "name": "minecraft:block.amethyst_block.resonate" }] },

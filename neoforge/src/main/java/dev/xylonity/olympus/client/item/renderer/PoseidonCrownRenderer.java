@@ -30,6 +30,7 @@ public final class PoseidonCrownRenderer implements ICurioRenderer {
             final float yRotation,
             final float xRotation
     ) {
+        if (renderState instanceof net.minecraft.client.renderer.entity.state.HumanoidRenderState human && human.headEquipment.getItem() instanceof dev.xylonity.olympus.common.ascent.DivineArmor) return;
         final ItemStackRenderState itemRenderState = new ItemStackRenderState();
         Minecraft.getInstance().getItemModelResolver().updateForLiving(itemRenderState, stack, ItemDisplayContext.HEAD, slotContext.entity());
         poseStack.pushPose();

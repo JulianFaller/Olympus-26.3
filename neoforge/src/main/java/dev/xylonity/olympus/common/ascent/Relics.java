@@ -158,11 +158,19 @@ public final class Relics {
         issueInternal(player, god, index, false);
     }
 
+    static boolean issueReward(ServerPlayer player, God god, int index, String rewardId) {
+        return issueInternal(player, god, index, false, rewardId);
+    }
+
     static int recall(ServerPlayer player, God god, int index) {
         return issueInternal(player, god, index, true) ? 1 : 0;
     }
 
     private static boolean issueInternal(ServerPlayer player, God god, int index, boolean consumeLodestone) {
+        return issueInternal(player, god, index, consumeLodestone, "");
+    }
+
+    private static boolean issueInternal(ServerPlayer player, God god, int index, boolean consumeLodestone, String rewardId) {
         var data = Pantheon.of(player);
         var seat = data.seat(god);
         if (data.god(player.getUUID()) != god || index < 0 || index >= god.relics.size() || Pantheon.step(seat) < 6 + index * 3) {
@@ -204,6 +212,7 @@ public final class Relics {
             stack.setDamageValue(Math.min(savedDamage, stack.getMaxDamage() - 1));
         }
         CompoundTag savedData = seat.getCompoundOrEmpty("data" + index).copy();
+        if (!rewardId.isEmpty()) savedData.putString(ChapterRewards.ID, rewardId);
         savedData.putString(SEAL, seal);
         savedData.putString(OWNER, player.getPlainTextName());
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(savedData));

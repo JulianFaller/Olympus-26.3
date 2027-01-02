@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.common.entity;
 
 import dev.xylonity.olympus.common.event.BossHealth;
+import dev.xylonity.olympus.common.event.BossScaling;
 
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -45,7 +46,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.UUID;
 
-public final class MedusaEntity extends Monster implements GeoEntity {
+public final class MedusaEntity extends Monster implements GeoEntity, BossScaling.ParticipantBoss {
     private static final OlympusConfig CONFIG = OlympusConfig.INSTANCE;
     private static final EntityDataAccessor<Integer> CAST = SynchedEntityData.defineId(MedusaEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> ENRAGED = SynchedEntityData.defineId(MedusaEntity.class, EntityDataSerializers.BOOLEAN);

@@ -58,6 +58,7 @@ public final class OlympusParticles {
         }
     });
 
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> TIME_DUST = PARTICLES.register("time_dust", () -> new SimpleParticleType(false));
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> SOUL_SALVATION = PARTICLES.register("soul_salvation", () -> new SimpleParticleType(true));
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> POPPY_GROWTH = PARTICLES.register("poppy_growth", () -> new SimpleParticleType(false));
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> LIGHTNING_SPARKS = PARTICLES.register("lightning_sparks", () -> new SimpleParticleType(false));

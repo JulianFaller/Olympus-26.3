@@ -1,0 +1,38 @@
+{
+  "attributes": {
+    "minecraft:audio/ambient_sounds": {
+      "loop": "minecraft:ambient.basalt_deltas.loop",
+      "mood": {
+        "block_search_extent": 8,
+        "offset": 2,
+        "sound": "minecraft:ambient.cave",
+        "tick_delay": 4000
+      }
+    },
+    "minecraft:visual/ambient_particles": {
+      "argument": [
+        {
+          "particle": {
+            "type": "minecraft:white_ash"
+          },
+          "probability": 0.034
+        }
+      ],
+      "modifier": "append"
+    },
+    "minecraft:visual/fog_color": "#382345",
+    "minecraft:visual/sky_color": "#120c1e"
+  },
+  "carvers": [],
+  "downfall": 0,
+  "effects": {
+    "water_color": "#1b8c93"
+  },
+  "features": [
+    [
+      "olympus:tartaros"
+    ]
+  ],
+  "has_precipitation": false,
+  "temperature": 0.6
+}

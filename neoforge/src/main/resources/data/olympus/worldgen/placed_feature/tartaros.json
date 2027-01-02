@@ -1,0 +1,8 @@
+{
+  "feature": "olympus:tartaros",
+  "placement": [
+    {
+      "type": "minecraft:biome"
+    }
+  ]
+}

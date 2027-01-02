@@ -2,6 +2,7 @@ package dev.xylonity.olympus.registry;
 
 import dev.xylonity.olympus.Olympus;
 import dev.xylonity.olympus.common.block.AirCloudBlock;
+import dev.xylonity.olympus.common.block.TimeGateBlock;
 import dev.xylonity.olympus.common.block.DivineAnvilBlock;
 import dev.xylonity.olympus.common.block.ClimbingRoseBlock;
 import dev.xylonity.olympus.common.block.OlympusStairBlock;
@@ -23,6 +24,23 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class OlympusBlocks {
 
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Olympus.MOD_ID);
+
+    public static final DeferredBlock<Block> LIMESTONE = BLOCKS.registerBlock("limestone", Block::new,
+            properties -> properties.mapColor(MapColor.STONE).strength(2.0F, 7.0F).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<Block> BRONZE_PLATE = BLOCKS.registerBlock("bronze_plate", Block::new,
+            properties -> properties.mapColor(MapColor.STONE).strength(2.0F, 7.0F).requiresCorrectToolForDrops().sound(SoundType.METAL));
+    public static final DeferredBlock<Block> SALTSTONE = BLOCKS.registerBlock("saltstone", Block::new,
+            properties -> properties.mapColor(MapColor.STONE).strength(2.0F, 7.0F).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<Block> PRISON_STONE = BLOCKS.registerBlock("prison_stone", Block::new,
+            properties -> properties.mapColor(MapColor.STONE).strength(2.0F, 7.0F).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<Block> ASH_BRICKS = BLOCKS.registerBlock("ash_bricks", Block::new,
+            properties -> properties.mapColor(MapColor.STONE).strength(2.0F, 7.0F).requiresCorrectToolForDrops().sound(SoundType.STONE));
+    public static final DeferredBlock<Block> TIME_GATE = BLOCKS.registerBlock("time_gate", TimeGateBlock::new,
+            properties -> properties.strength(-1.0F, 3600000.0F).pushReaction(PushReaction.IMMOVEABLE).noLootTable().noOcclusion().lightLevel(TimeGateBlock::light));
+    public static final DeferredBlock<Block> TIME_BRIDGE = BLOCKS.registerBlock("time_bridge", Block::new,
+            properties -> properties.strength(-1.0F, 3600000.0F).pushReaction(PushReaction.IMMOVEABLE).noLootTable());
+    public static final DeferredBlock<Block> TIME_BRIDGE_CRACKED = BLOCKS.registerBlock("time_bridge_cracked", Block::new,
+            properties -> properties.strength(-1.0F, 3600000.0F).pushReaction(PushReaction.IMMOVEABLE).noLootTable().lightLevel(state -> 9));
 
     public static final DeferredBlock<DivineAnvilBlock> DIVINE_ANVIL = BLOCKS.registerBlock("divine_anvil", DivineAnvilBlock::new,
             properties -> properties.mapColor(MapColor.GOLD).sound(SoundType.ANVIL).strength(-1.0F, 3600000.0F)

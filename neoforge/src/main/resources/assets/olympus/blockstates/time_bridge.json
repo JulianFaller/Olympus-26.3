@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "olympus:block/time_bridge"
+    }
+  }
+}

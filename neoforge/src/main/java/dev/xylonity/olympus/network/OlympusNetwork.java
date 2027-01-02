@@ -8,6 +8,7 @@ import dev.xylonity.olympus.network.payload.CameraShakePayload;
 import dev.xylonity.olympus.network.payload.DamageNumberPayload;
 import dev.xylonity.olympus.network.payload.ChestLocksPayload;
 import dev.xylonity.olympus.network.payload.TsunamiPayload;
+import dev.xylonity.olympus.network.payload.TimeEffectPayload;
 import dev.xylonity.olympus.network.payload.HermesJumpPayload;
 import dev.xylonity.olympus.network.payload.LightningBoltPayload;
 import dev.xylonity.olympus.network.payload.LyreMusicPayload;
@@ -19,7 +20,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class OlympusNetwork {
 
     public static void registerPayloads(final RegisterPayloadHandlersEvent event) {
-        event.registrar("6")
+        event.registrar("7")
+                .playToClient(TimeEffectPayload.TYPE, TimeEffectPayload.CODEC)
                 .playToClient(ChestLocksPayload.TYPE, ChestLocksPayload.CODEC)
                 .playToClient(DamageNumberPayload.TYPE, DamageNumberPayload.CODEC)
                 .playToClient(TsunamiPayload.TYPE, TsunamiPayload.CODEC)

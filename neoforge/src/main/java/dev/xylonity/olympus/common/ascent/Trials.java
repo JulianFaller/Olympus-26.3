@@ -14,7 +14,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -27,22 +26,33 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 
 @EventBusSubscriber(modid = Olympus.MOD_ID)
 public final class Trials {
+    private static boolean available(Pantheon data, God god, int step) {
+        return step < god.trials.size() && (step < God.ASCENT || data.unlocked(god))
+                && god.trials.get(step).implemented();
+    }
+
     @SubscribeEvent
     public static void tick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player instanceof FakePlayer || !player.isAlive()) return;
         var data = Pantheon.of(player);
+        DivineArmor.update(player);
         God god = data.god(player.getUUID());
         if (player.tickCount % 10 == 0) AscentView.sync(player, data, god);
         if (god != God.ARES) Powers.clearRage(player);
         if (god == null) {
-            if (!Relics.creativeAccess(player) && !data.full() && (player.tickCount == 10 || player.tickCount % 60 == 0)) AscentCommands.open(player);
+            if ((player.tickCount == 10 || player.tickCount % 60 == 0) && !data.choiceOptional(player)) AscentCommands.open(player);
             return;
         }
         var seat = data.seat(god);
         int step = Pantheon.step(seat);
+        if (god == God.ZEUS) ZeusTrial.tick(player, seat);
         if (player.isSpectator()) return;
+        if (player.tickCount % 20 == 0 && (seat.contains("pending2") || seat.contains("pending3") || seat.contains("pending4") || seat.contains("pending6")
+                || seat.contains("pending7") || seat.contains("pending8") || seat.contains("pending9"))) {
+            ChapterRewards.deliver(player);
+        }
         Powers.tick(player, god, seat);
-        if (step >= 15 || player.tickCount % 10 != 0) return;
+        if (!available(data, god, step) || player.tickCount % 10 != 0) return;
         God.Trial trial = god.trials.get(step);
         boolean overworld = player.level().dimension() == Level.OVERWORLD;
         boolean reached = switch (trial.kind()) {
@@ -89,7 +99,7 @@ public final class Trials {
         var god = data.god(player.getUUID());
         if (god != null && !data.seat(god).getBooleanOr("hidden", false)) {
             var name = Component.literal(player.getPlainTextName());
-            if (Pantheon.step(data.seat(god)) == 15) name = god.label().copy().append(" · ").append(name);
+            if (Pantheon.ascended(data.seat(god))) name = god.label().copy().append(" · ").append(name);
             event.setDisplayName(name.withColor(god.color()));
         }
     }
@@ -105,6 +115,12 @@ public final class Trials {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void kill(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer fallen) {
+            var data = Pantheon.of(fallen);
+            if (data.god(fallen.getUUID()) == God.ZEUS && data.seat(God.ZEUS).contains("stormUntil")) {
+                ZeusTrial.reset(fallen, data.seat(God.ZEUS));
+            }
+        }
         if (!(event.getEntity() instanceof Mob mob) || BidentMinionAbility.isMinion(mob)
                 || !(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         var data = Pantheon.of(player);
@@ -113,7 +129,7 @@ public final class Trials {
         var seat = data.seat(god);
         int step = Pantheon.step(seat);
         if (mob instanceof Enemy && god == God.ARES) Powers.extendRage(player, seat);
-        if (step >= 15) return;
+        if (!available(data, god, step)) return;
         var weapon = event.getSource().getWeaponItem();
         switch (god.trials.get(step).kind()) {
             case "kill" -> count(player, "kill", BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString());
@@ -139,7 +155,7 @@ public final class Trials {
         var god = data.god(player.getUUID());
         if (god == null || player.isSpectator()) return;
         int step = Pantheon.step(data.seat(god));
-        if (step >= 15) return;
+        if (!available(data, god, step)) return;
         var trial = god.trials.get(step);
         if (trial.kind().equals(kind) && trial.target().equals(target.replaceFirst("^minecraft:", ""))) advance(player, false);
     }
@@ -149,7 +165,7 @@ public final class Trials {
         var god = data.god(player.getUUID());
         if (god == null || player.isSpectator() || !player.isAlive()) return;
         int step = Pantheon.step(data.seat(god));
-        if (step >= 15 || step != expectedStep) return;
+        if (!available(data, god, step) || step != expectedStep) return;
         var trial = god.trials.get(step);
         var stack = player.getMainHandItem();
         if (!trial.kind().equals("offer")) return;
@@ -170,8 +186,8 @@ public final class Trials {
         var god = data.god(player.getUUID());
         if (god == null) return false;
         int step = Pantheon.step(data.seat(god));
-        for (int i = step; i < god.trials.size(); i++) advance(player, true, true);
-        return step < god.trials.size();
+        for (int i = step; i < God.ASCENT; i++) advance(player, true, true);
+        return step < God.ASCENT;
     }
 
     private static void advance(ServerPlayer player, boolean finish, boolean bulk) {
@@ -180,7 +196,7 @@ public final class Trials {
         if (god == null) return;
         var seat = data.seat(god);
         int step = Pantheon.step(seat);
-        if (step >= 15) return;
+        if (!available(data, god, step)) return;
         var trial = god.trials.get(step);
         int progress = seat.getIntOr("progress", 0) + 1;
         data.setDirty();
@@ -194,25 +210,16 @@ public final class Trials {
         var level = player.level();
         if (!bulk) level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6F, 1);
         if (step % 3 == 0) {
-            if (god == God.POSEIDON && step == 12) {
-                var trident = god.rewardStack(3);
-                var enchantments = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
-                trident.enchant(enchantments.getOrThrow(Enchantments.UNBREAKING), 3);
-                trident.enchant(enchantments.getOrThrow(Enchantments.MENDING), 1);
-                trident.enchant(enchantments.getOrThrow(Enchantments.RIPTIDE), 3);
-                if (!player.addItem(trident)) player.spawnAtLocation(level, trident);
-            } else if (step >= 6 && step <= 12) {
-                Relics.issue(player, god, step / 3 - 2);
-            }
+            ChapterRewards.earned(player, god, step / 3);
             player.sendSystemMessage(Component.translatable("ascent.reward", god.reward(step / 3 - 1)));
         }
-        if (step == 15) {
+        if (step == God.ASCENT) {
             level.getServer().getPlayerList().broadcastSystemMessage(Component.translatable("ascent.ascend", player.getName(), god.label()), false);
             level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, player.getX(), player.getY() + 1, player.getZ(), 120, 1, 2, 1, 0.3);
             level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 2, 1);
             player.refreshDisplayName();
             player.refreshTabListName();
-        } else if (!bulk) {
+        } else if (!bulk && step < God.STEPS && god.trials.get(step).implemented()) {
             player.sendSystemMessage(Component.translatable("ascent.next", Component.translatable("ascent." + god.id() + "." + step)));
         }
     }

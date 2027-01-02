@@ -35,6 +35,7 @@ public record AscentView(CompoundTag state) implements CustomPacketPayload {
             entry.putString("name", owner == null ? seat.getStringOr("name", "") : owner.getPlainTextName());
             entry.putBoolean("online", owner != null);
             entry.putInt("step", Pantheon.step(seat));
+            entry.putBoolean("unlocked", data.unlocked(god));
             roster.put(god.id(), entry);
         }
         return roster;
@@ -68,8 +69,28 @@ public record AscentView(CompoundTag state) implements CustomPacketPayload {
         return count;
     }
 
+    static void describe(CompoundTag state, Pantheon data, God god) {
+        state.putBoolean("defeated", data.defeated());
+        var world = data.afterHours();
+        if (world.contains("portal")) state.put("portal", world.getCompoundOrEmpty("portal").copy());
+        else if (world.contains("pendingPortal")) state.put("pendingPortal", world.getCompoundOrEmpty("pendingPortal").copy());
+        if (god == null) return;
+        var seat = data.seat(god);
+        int step = Pantheon.step(seat);
+        for (int chapter = 6; chapter <= 9; chapter++) {
+            state.putBoolean("pending" + chapter, seat.contains("pending" + chapter));
+            state.putBoolean("issued" + chapter, seat.getBooleanOr("issued" + chapter, false));
+        }
+        state.putBoolean("unlocked", data.unlocked(god));
+        state.putInt("chapter", Math.min(10, step / 3 + 1));
+        state.putInt("completedChapters", step / 3);
+        if (step < God.STEPS) state.putString("target", god.trialId(step));
+        state.putLong("secondUltimate", seat.getLongOr("secondUltimate", 0));
+    }
+
     static void sync(ServerPlayer player, Pantheon data, God selected) {
         var state = new CompoundTag();
+        describe(state, data, selected);
         state.putBoolean("hud", true);
         if (player.getData(OlympusAttachments.HUD_COMBAT_UNTIL) > player.level().getGameTime()) {
             state.putBoolean("combat", true);

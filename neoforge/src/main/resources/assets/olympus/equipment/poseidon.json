@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "olympus:poseidon"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "olympus:poseidon"
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 package dev.xylonity.olympus.common.event;
 
 import dev.xylonity.olympus.Olympus;
+import dev.xylonity.olympus.common.ascent.DivineArmor;
 import dev.xylonity.olympus.network.payload.DamageNumberPayload;
 import dev.xylonity.olympus.network.payload.DamageNumberPayload.Kind;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
@@ -74,6 +75,7 @@ import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
@@ -95,6 +97,7 @@ import java.util.UUID;
 @EventBusSubscriber(modid = Olympus.MOD_ID)
 public final class OlympusServerEvents {
     private static final TagKey<Item> KEEP_ON_DEATH = TagKey.create(Registries.ITEM, Olympus.of("keep_on_death"));
+    private static final String TAG_WORN_ARMOR = "olympus_worn_armor";
     private static final String TAG_KEPT_ITEMS = "olympus_kept_items";
     private static final Map<UUID, Map<Holder<MobEffect>, Integer>> MANAGED_PASSIVE_EFFECTS = new HashMap<>();
 
@@ -120,6 +123,27 @@ public final class OlympusServerEvents {
         }
     }
 
+    @SubscribeEvent
+    public static void onEquipmentChanged(LivingEquipmentChangeEvent event) {
+        DivineArmor.equipmentChanged(event);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void rememberWornArmor(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        // Drops no longer carry their original slot. Only use this snapshot to match actual drops.
+        var worn = new ArrayList<ItemStack>();
+        for (var slot : net.minecraft.world.entity.EquipmentSlot.VALUES) {
+            var stack = player.getItemBySlot(slot);
+            if (stack.getItem() instanceof DivineArmor piece && slot == piece.type.getSlot()) worn.add(stack);
+        }
+        player.getPersistentData().remove(TAG_WORN_ARMOR);
+        if (!worn.isEmpty()) {
+            var ops = player.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+            player.getPersistentData().store(TAG_WORN_ARMOR, ItemStack.CODEC.listOf(), ops, worn);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onPlayerDrops(final LivingDropsEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
@@ -134,7 +158,8 @@ public final class OlympusServerEvents {
         while (iterator.hasNext()) {
             final ItemEntity drop = iterator.next();
             final ItemStack stack = drop.getItem();
-            if (!stack.isEmpty() && stack.is(KEEP_ON_DEATH)) {
+            if (!stack.isEmpty() && stack.is(KEEP_ON_DEATH)
+                    && (!(stack.getItem() instanceof DivineArmor piece) || piece.belongsTo(player, stack))) {
                 keptItems.add(stack.copy());
                 iterator.remove();
             }
@@ -155,10 +180,18 @@ public final class OlympusServerEvents {
         final List<ItemStack> keptItems = event.getOriginal().getPersistentData()
                 .read(TAG_KEPT_ITEMS, ItemStack.CODEC.listOf(), ops)
                 .orElse(List.of());
+        var worn = event.getOriginal().getPersistentData().read(TAG_WORN_ARMOR, ItemStack.CODEC.listOf(), ops)
+                .orElse(List.of());
+        event.getOriginal().getPersistentData().remove(TAG_WORN_ARMOR);
         event.getOriginal().getPersistentData().remove(TAG_KEPT_ITEMS);
         player.getPersistentData().remove(TAG_KEPT_ITEMS);
 
         for (final ItemStack stack : keptItems) {
+            if (stack.getItem() instanceof DivineArmor piece && player.getItemBySlot(piece.type.getSlot()).isEmpty()
+                    && worn.stream().anyMatch(original -> ItemStack.matches(original, stack))) {
+                player.setItemSlot(piece.type.getSlot(), stack);
+                continue;
+            }
             if (!stack.isEmpty() && !player.getInventory().add(stack)) {
                 player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), stack));
             }
@@ -203,7 +236,10 @@ public final class OlympusServerEvents {
     @SubscribeEvent
     public static void onItemAttributeModifiers(final ItemAttributeModifierEvent event) {
         final ItemStack stack = event.getItemStack();
-        if (stack.is(OlympusItems.POSEIDON_TRIDENT.get())) {
+        if (stack.getItem() instanceof DivineArmor armor) {
+            armor.addAttributes(event);
+        }
+        else if (stack.is(OlympusItems.POSEIDON_TRIDENT.get())) {
             event.replaceModifier(
                     Attributes.ATTACK_DAMAGE,
                     new AttributeModifier(Item.BASE_ATTACK_DAMAGE_ID, OlympusConfig.INSTANCE.poseidonTridentAttackDamageBonus.get(), AttributeModifier.Operation.ADD_VALUE),
